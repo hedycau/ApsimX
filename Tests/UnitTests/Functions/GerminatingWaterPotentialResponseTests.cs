@@ -46,6 +46,36 @@ namespace UnitTests.Functions
             Assert.That(GerminatingWaterPotentialResponse.WaterFactorAt(psi, psiBase, q), Is.EqualTo(expected).Within(1e-5));
         }
 
+        /// <summary>
+        /// f(T) used by GerminatingPhaseHydroThermal: WangEngelTempFunction.ValueIndexed with the specification's
+        /// fitted parameters, against f(T) in sections 6.1 and 6.3 of the specification.
+        /// </summary>
+        [TestCase(-5, 0)]
+        [TestCase(0, 0.0189005)]
+        [TestCase(5, 0.1083175)]
+        [TestCase(6, 0.13631)]
+        [TestCase(7, 0.16768)]
+        [TestCase(8, 0.20236)]
+        [TestCase(9, 0.24021)]
+        [TestCase(10, 0.2810608)]
+        [TestCase(20, 0.7786991)]
+        [TestCase(27.5, 1)]
+        [TestCase(30, 0.9615306)]
+        [TestCase(35, 0.5762290)]
+        [TestCase(38.5, 0)]
+        public void WangEngelTemperatureFactor_MatchesSpec(double temperature, double expected)
+        {
+            var wangEngel = new WangEngelTempFunction
+            {
+                MinTemp = -4.54318125758749,
+                OptTemp = 27.5,
+                MaxTemp = 38.3125484756731,
+                RefTemp = 27.5,
+                Beta = 1
+            };
+            Assert.That(wangEngel.ValueIndexed(temperature), Is.EqualTo(expected).Within(1e-5));
+        }
+
         [Test]
         public void WaterFactor_IsZeroWhenBaseWaterPotentialIsNotNegative()
         {

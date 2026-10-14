@@ -10,16 +10,17 @@ using Newtonsoft.Json;
 namespace Models.PMF.Phen
 {
     /// <summary>
-    /// This phase goes from a start stage to an end stage and predicts the day on which 50% of the
-    /// seeds have germinated (T50) at any temperature and water potential at the sowing depth.
-    /// Germination of the median seed is treated as a progress rate: each day the seed progresses by
-    /// a fraction of the way to germination, r(T, ψ) = Rmax · f(T) · fW(ψ, T) (d⁻¹), where
-    /// Rmax = 1 / DaysToGerminationAtOptimum, f(T) is the relative temperature response at the seed
-    /// layer (ThermalTimeEW, 1 at the optimum and 0 at the base and maximum temperatures) and
-    /// fW(ψ, T) is the soil water potential response (GerminatingWaterPotentialResponse). The rate is zero during the
-    /// optional dormancy phase (days after sowing) and when the seed layer soil temperature is below
-    /// the optional minimum germination temperature (MinSoilTemperature). Germination occurs, at the
-    /// earliest on the day after sowing, on the day the accumulated rate reaches 1.
+    /// This phase goes from a start stage to an end stage and
+    /// predicts the day on which 50% of the seeds have germinated (T50) at any temperature and water
+    /// potential at the sowing depth. Germination of the median seed is treated as a progress rate: each
+    /// day the seed progresses by a fraction of the way to germination, r(T, ψ) = Rmax · f(T) · fW(ψ, T) (d⁻¹),
+    /// where Rmax = 1 / DaysToGerminationAtOptimum, f(T) is the Wang and Engel beta function of the seed
+    /// layer soil temperature (child WangEngelTempFunction, a WangEngelTempFunction with MinTemp = Tb,
+    /// OptTemp = To and MaxTemp = Tx; 1 at To and 0 outside Tb..Tx) and fW(ψ, T) is the soil water
+    /// potential response (GerminatingWaterPotentialResponse). The rate is zero during the optional
+    /// dormancy phase (days after sowing) and when the seed layer soil temperature is below the optional
+    /// minimum germination temperature (MinSoilTemperature). Germination occurs, at the earliest on the
+    /// day after sowing, on the day the accumulated rate reaches 1.
     /// </summary>
     [Serializable]
     [ViewName("UserInterface.Views.PropertyView")]
@@ -49,9 +50,9 @@ namespace Models.PMF.Phen
         [Link(Type = LinkType.Child, ByName = true)]
         private GerminatingWaterPotentialResponse GerminatingWaterPotentialResponse = null;
 
-        /// <summary>Relative temperature response (0-1) at sowing depth, f(T).</summary>
+        /// <summary>Wang and Engel temperature response, evaluated at the seed layer soil temperature, f(T).</summary>
         [Link(Type = LinkType.Child, ByName = true)]
-        private IFunction ThermalTimeEW = null;
+        private WangEngelTempFunction WangEngelTempFunction = null;
 
         /// <summary>Minimum soil temperature for germination.</summary>
         [Link(Type = LinkType.Child, ByName = true, IsOptional = true)]
@@ -168,7 +169,8 @@ namespace Models.PMF.Phen
 
             SoilTemperatureSeed = soilTemperature.Value[sowLayer];
             WaterFactor = GerminatingWaterPotentialResponse.Calculate();
-            TemperatureFactor = Math.Max(0, ThermalTimeEW.Value());
+            // ValueIndexed evaluates the function at the given temperature; Value() would use air temperature.
+            TemperatureFactor = Math.Max(0, WangEngelTempFunction.ValueIndexed(SoilTemperatureSeed));
             MaxGerminationRate = 1.0 / daysAtOptimum;
 
             bool tooCold = MinSoilTemperature != null && SoilTemperatureSeed < MinSoilTemperature.Value();

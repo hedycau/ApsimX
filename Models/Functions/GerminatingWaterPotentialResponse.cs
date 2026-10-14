@@ -26,6 +26,7 @@ namespace Models.Functions
     [ViewName("UserInterface.Views.PropertyView")]
     [PresenterName("UserInterface.Presenters.PropertyPresenter")]
     [ValidParent(ParentType = typeof(GerminatingPhaseHydroThermal))]
+    [ValidParent(ParentType = typeof(GerminatingPhaseHydroThermalv1))]
     public class GerminatingWaterPotentialResponse : Model
     {
         [Link]

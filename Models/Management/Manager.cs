@@ -137,7 +137,7 @@ namespace Models
             SetParametersInScriptModel();
 
             if (CodeForLastSuccessfullCompile == null && !string.IsNullOrEmpty(Code))
-                throw new Exception($"Errors found in manager model {Name}{Environment.NewLine}{Errors}");
+                throw new Exception($"Errors found in manager model {Name} located at {FullPath}{Environment.NewLine}{Errors}");
         }
 
         /// <summary>Rebuild the script model and return error message if script cannot be compiled.</summary>
@@ -176,7 +176,7 @@ namespace Models
                 {
                     CodeForLastSuccessfullCompile = null;
                     if (Errors != null)
-                        throw new Exception($"Errors found in manager model {Name}{Environment.NewLine}{Errors}");
+                        throw new Exception($"Errors found in manager model {Name} located at {FullPath}{Environment.NewLine}{Errors}");
                 }
 
                 SetParametersInScriptModel();
@@ -198,9 +198,9 @@ namespace Models
                             {
                                 object value;
                                 if ((typeof(IModel).IsAssignableFrom(property.PropertyType) || property.PropertyType.IsInterface) && (parameter.Value.StartsWith(".") || parameter.Value.StartsWith("[")))
-                                    value = Structure.GetObject(parameter.Value)?.Value;
+                                    value = Structure.GetObject(parameter.Value, relativeTo: this)?.Value;
                                 else if (property.PropertyType == typeof(IPlant))
-                                    value = Structure.Find<object>(parameter.Value);
+                                    value = Structure.Find<object>(parameter.Value, this);
                                 else
                                     value = ReflectionUtilities.StringToObject(property.PropertyType, parameter.Value);
                                 property.SetValue(Script, value, null);

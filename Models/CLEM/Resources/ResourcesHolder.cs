@@ -1,4 +1,5 @@
-﻿using APSIM.Core;
+﻿using Models.CLEM.Extras;
+using APSIM.Core;
 using Models.CLEM.Interfaces;
 using Models.Core;
 using Models.Core.Attributes;
@@ -22,6 +23,8 @@ namespace Models.CLEM.Resources
     [Description("This holds all resource groups used in the CLEM simulation")]
     [Version(1, 0, 1, "")]
     [HelpUri(@"Content/Features/Resources/ResourcesHolder.htm")]
+    [MinimumTimeStepPermitted(TimeStepTypes.Daily)]
+    [ModelAssociations(singleInstance:true)]
     public class ResourcesHolder : CLEMModel, IValidatableObject, IReportPricingChange
     {
         [JsonIgnore]
@@ -29,8 +32,7 @@ namespace Models.CLEM.Resources
 
         private void InitialiseResourceGroupList()
         {
-            if (ResourceGroupList == null)
-                ResourceGroupList = Structure.FindChildren<IModel>().Where(a => a.Enabled);
+            ResourceGroupList ??= Structure.FindChildren<IModel>().Where(a => a.Enabled);
         }
 
         /// <summary>
@@ -44,7 +46,7 @@ namespace Models.CLEM.Resources
         /// Determines if a market has been located
         /// </summary>
         /// <returns>Whether a market has been found</returns>
-        public bool MarketPresent { get { return !(FoundMarket is null); } }
+        public bool MarketPresent { get { return FoundMarket is not null; } }
 
 
         /// <summary>
@@ -73,9 +75,9 @@ namespace Models.CLEM.Resources
         /// <returns>The resource</returns>
         public ResourceBaseWithTransactions FindResource(Type type)
         {
-            if (type is null) throw new ArgumentNullException(nameof(type));
+            ArgumentNullException.ThrowIfNull(type);
 
-            MethodInfo method = this.GetType().GetMethod("FindResource", new Type[] { });
+            MethodInfo method = this.GetType().GetMethod("FindResource", []);
             MethodInfo generic = method.MakeGenericMethod(type);
             return generic.Invoke(this, null) as ResourceBaseWithTransactions;
         }
@@ -90,18 +92,18 @@ namespace Models.CLEM.Resources
         /// <param name="missingResourceAction">Action if resource group missing</param>
         /// <param name="missingResourceTypeAction">Action if resource type is missing</param>
         /// <returns>A resource type component</returns>
-        public T FindResourceType<R, T>(IModel requestingModel, string resourceName, OnMissingResourceActionTypes missingResourceAction = OnMissingResourceActionTypes.Ignore, OnMissingResourceActionTypes missingResourceTypeAction = OnMissingResourceActionTypes.Ignore) where T : IResourceType where R : ResourceBaseWithTransactions
+        public T FindResourceType<R, T>(CLEMModel requestingModel, string resourceName, OnMissingResourceActionTypes missingResourceAction = OnMissingResourceActionTypes.Ignore, OnMissingResourceActionTypes missingResourceTypeAction = OnMissingResourceActionTypes.Ignore) where T : IResourceType where R : ResourceBaseWithTransactions
         {
             // if resourceName is null return empty T as this is from the UI and user has not supplied the resource name
             if (resourceName is null)
                 missingResourceTypeAction = OnMissingResourceActionTypes.Ignore;
 
-            string[] nameParts = new string[] { "", resourceName ?? "" };
+            string[] nameParts = ["", resourceName ?? ""];
             if (nameParts.Last().Contains('.'))
             {
                 nameParts = nameParts.Last().Split('.');
                 if (nameParts.Length > 2)
-                    throw new ApsimXException(requestingModel, $"Invalid resource name identifier for [{requestingModel.Name}], expecting 'ResourceName.ResourceTypeName' or 'ResourceTypeName'. Value provided [{resourceName}]");
+                    throw new ApsimXException(requestingModel, $"Invalid resource name identifier for [{requestingModel.NameWithParent}], expecting 'ResourceName.ResourceTypeName' or 'ResourceTypeName'. Value provided [{resourceName}]");
             }
 
             // not sure it's quickets to find the resource then look at it's children
@@ -110,7 +112,7 @@ namespace Models.CLEM.Resources
 
             bool searchForAllIresourceType = false;
             bool resGroupNameMatch = true;
-            T resType = default(T);
+            T resType = default;
             ResourceBaseWithTransactions resGroup = null;
             if (!typeof(R).IsSubclassOf(typeof(ResourceBaseWithTransactions)))
             {
@@ -142,7 +144,7 @@ namespace Models.CLEM.Resources
             string errorMsg;
             if (resGroup == null)
             {
-                errorMsg = $"Unable to locate resource group [r={typeof(R).Name}] for [a={requestingModel.Name}]";
+                errorMsg = $"Unable to locate resource group [r={typeof(R).Name}] with value [{resourceName}] for [a={requestingModel.NameWithParent}]";
 
                 switch (missingResourceAction)
                 {
@@ -154,20 +156,20 @@ namespace Models.CLEM.Resources
                     default:
                         break;
                 }
-                return default(T);
+                return default;
             }
             else
             {
                 if (!resGroupNameMatch)
                 {
-                    errorMsg = $"Unable to locate resource named [r={nameParts.First()}] for [a={requestingModel.Name}] but a [{typeof(R).Name}] resource was found and will be used.";
+                    errorMsg = $"Unable to locate resource named [r={nameParts.First()}] for [a={requestingModel.NameWithParent}] but a [{typeof(R).Name}] resource was found and will be used.";
                     Warnings.CheckAndWrite(errorMsg, Summary, this, MessageType.Warning);
                 }
             }
 
             if (resType as IModel is null)
             {
-                errorMsg = $"Unable to locate resource type [r={((nameParts.Last() == "") ? "Unknown" : nameParts.Last())}] in [r={resGroup.Name}] for [a={requestingModel.Name}]";
+                errorMsg = $"Unable to locate resource type [r={((nameParts.Last() == "") ? "Unknown" : nameParts.Last())}] in [r={resGroup.Name}] for [a={requestingModel.NameWithParent}]";
                 switch (missingResourceTypeAction)
                 {
                     case OnMissingResourceActionTypes.ReportErrorAndStop:
@@ -205,8 +207,7 @@ namespace Models.CLEM.Resources
         /// <returns></returns>
         public bool ResourceItemsExist<T>()
         {
-            var resourceGroup = Structure.FindChildren<T>().FirstOrDefault() as IModel;
-            if (resourceGroup != null)
+            if (Structure.FindChildren<T>().FirstOrDefault() is IModel resourceGroup)
                 return resourceGroup.Children.Where(a => a.GetType() != typeof(Memo)).Any();
             return false;
         }
@@ -238,12 +239,12 @@ namespace Models.CLEM.Resources
         /// <returns>Whether the search was successful</returns>
         public IResourceWithTransactionType LinkToMarketResourceType(CLEMResourceTypeBase resourceType)
         {
-            if (!(this.Parent is Market))
+            if (Parent is not Market)
                 throw new ApsimXException(this, $"Logic error in code. Trying to link a resource type [r={resourceType.Name}] from the market with the same market./nThis is a coding issue. Please contact the developers");
 
             // find parent group type
             ResourceBaseWithTransactions parent = (resourceType as Model).Parent as ResourceBaseWithTransactions;
-            if (!(FindResource(parent.GetType()) is ResourceBaseWithTransactions resourceGroupInMarket))
+            if (FindResource(parent.GetType()) is not ResourceBaseWithTransactions resourceGroupInMarket)
             {
                 // add warning the market is not currently trading in this resource
                 string zoneName = Structure.FindParent<Zone>(recurse: true).Name;
@@ -281,13 +282,13 @@ namespace Models.CLEM.Resources
         private void OnSimulationCommencing(object sender, EventArgs e)
         {
             // if this isn't a marketplace try find a shared market
-            if (!(this.Parent is Market))
+            if (Parent is not Market)
             {
                 IModel parentSim = Structure.FindParent<Simulation>(recurse: true);
                 FoundMarket = Structure.FindChildren<Market>().FirstOrDefault();
             }
             else
-                FoundMarket = this.Parent as Market;
+                FoundMarket = Parent as Market;
 
             // link to price change in all descendents
             foreach (IReportPricingChange childModel in Structure.FindChildren<IReportPricingChange>(recurse: true))
@@ -322,7 +323,7 @@ namespace Models.CLEM.Resources
                     if (request.AllowTransmutation && (queryOnly || request.TransmutationPossible))
                     {
                         // get resource type if not already provided from request
-                        if (!(request.Resource is IResourceType resourceTypeInShortfall))
+                        if (request.Resource is not IResourceType resourceTypeInShortfall)
                         {
                             if (request.ResourceTypeName.Contains('.'))
                             {
@@ -362,7 +363,7 @@ namespace Models.CLEM.Resources
                                     if (transmute.TransmuteResourceType != null)
                                     {
                                         // create new request for this transmutation cost
-                                        ResourceRequest transRequest = new ResourceRequest
+                                        ResourceRequest transRequest = new()
                                         {
                                             Resource = transmute.TransmuteResourceType,
                                             Required = packetsNeeded, // provide the amount of shortfall resource needed
@@ -403,7 +404,7 @@ namespace Models.CLEM.Resources
                                     // assumed successful transaction based on where clause in transaction selection
                                     // Add resource: tops up resource from transmutation so available in CheckResources
                                     // if pricing based
-                                    resourceTypeInShortfall.Add(packetsNeeded * ((transmutation.TransmutationPacketSize == 0) ? 1 : transmutation.TransmutationPacketSize), request.ActivityModel, null, transmutation.TransactionCategory);
+                                    resourceTypeInShortfall.AddToResource(packetsNeeded * ((transmutation.TransmutationPacketSize == 0) ? 1 : transmutation.TransmutationPacketSize), request.ActivityModel, null, transmutation.TransactionCategory);
                                     if (allTransmutesSucceeed)
                                     {
                                         request.ShortfallStatus = "Transmuted";
@@ -447,52 +448,21 @@ namespace Models.CLEM.Resources
 
         #region validation
 
-        /// <summary>
-        /// Validate object
-        /// </summary>
-        /// <param name="validationContext"></param>
-        /// <returns></returns>
+        /// <inheritdoc/>
         public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
         {
-            var results = new List<ValidationResult>();
-
             // check that only one instance of each resource group is present
             foreach (var item in Structure.FindChildren<IResourceType>().GroupBy(a => a.GetType()).Where(b => b.Count() > 1))
             {
-                string[] memberNames = new string[] { item.Key.FullName };
-                results.Add(new ValidationResult(String.Format("Only one (1) instance of any resource group is allowed in the Resources Holder. Multiple Resource Groups [{0}] found!", item.Key.FullName), memberNames));
+                yield return new ValidationResult(String.Format("Only one (1) instance of any resource group is allowed in the Resources Holder. Multiple Resource Groups [{0}] found!", item.Key.FullName), [item.Key.FullName]);
             }
 
             // check that only one resource type with a given name is present
             foreach (var item in Structure.FindChildren<IResourceType>(recurse: true).GroupBy(a => $"{a.GetType().Name}:{a.Name}").Where(b => b.Count() > 1))
             {
                 var bits = item.Key.Split(':');
-                string[] memberNames = new string[] { "Multiple resource type with same name" };
-                results.Add(new ValidationResult($"Only one component of type [r={bits.First()}] can be named [{bits.Last()}] in [{this.NameWithParent}]", memberNames));
+                yield return new ValidationResult($"Only one component of type [r={bits.First()}] can be named [{bits.Last()}] in [{this.NameWithParent}]", ["Multiple resource type with same name"]);
             }
-            return results;
-        }
-
-        #endregion
-
-        #region descriptive summary
-
-        /// <inheritdoc/>
-        public override string ModelSummary()
-        {
-            return "<h1>Resources summary</h1>";
-        }
-
-        /// <inheritdoc/>
-        public override string ModelSummaryOpeningTags()
-        {
-            return "\r\n<div class=\"resource\" style=\"opacity: " + SummaryOpacity(FormatForParentControl).ToString() + "\">";
-        }
-
-        /// <inheritdoc/>
-        public override string ModelSummaryClosingTags()
-        {
-            return "\r\n</div>";
         }
 
         #endregion

@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using Models.CLEM.Extras;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
 
@@ -33,7 +34,7 @@ namespace Models.CLEM.Interfaces
         /// </summary>
         /// <param name="source">The items to sort</param>
         /// <param name="sorts">The parameters to sort by</param>
-        /// <param name="randomiseBeforeSort">enforces a random sort before custom sorts to remove any inherant herd order</param>
+        /// <param name="randomiseBeforeSort">enforces a random sort before custom sorts to remove any inherent herd order</param>
         /// <returns></returns>
         public static IOrderedEnumerable<T> Sort<T>(this IEnumerable<T> source, IEnumerable<ISort> sorts, bool randomiseBeforeSort = false)
         {
@@ -43,7 +44,9 @@ namespace Models.CLEM.Interfaces
                 return sorted;
 
             foreach (ISort sort in sorts)
-                sorted = (sort.SortDirection == System.ComponentModel.ListSortDirection.Ascending) ? sorted.ThenBy(sort.OrderRule) : sorted.ThenByDescending(sort.OrderRule);
+                sorted = (sort.SortDirection == ListSortDirection.Ascending)
+                    ? sorted.ThenBy(sort.OrderRule)
+                    : sorted.ThenByDescending(sort.OrderRule);
 
             return sorted;
         }

@@ -1,4 +1,6 @@
-﻿using Models.CLEM.Groupings;
+﻿using Models.CLEM.Extras;
+using BruTile.Wms;
+using Models.CLEM.Groupings;
 using Models.Core;
 using Models.Core.Attributes;
 using System;
@@ -21,64 +23,22 @@ namespace Models.CLEM.Resources
     [Version(1, 0, 2, "Custom grouping with filtering")]
     [Version(1, 0, 3, "Purchase and sales identifier used")]
     [HelpUri(@"Content/Features/Resources/Ruminants/AnimalPricing.htm")]
+    [MinimumTimeStepPermitted(TimeStepTypes.Daily)]
     public class AnimalPricing : CLEMModel, IValidatableObject
     {
-        /// <summary>
-        /// Constructor
-        /// </summary>
-        public AnimalPricing()
-        {
-            base.ModelSummaryStyle = HTMLSummaryStyle.SubResourceLevel2;
-        }
-
-        #region validation
-
         /// <inheritdoc/>
         public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
         {
 
-            if (Structure.FindChildren<AnimalPriceGroup>().Count() == 0)
+            if (!Structure.FindChildren<AnimalPriceGroup>().Any())
             {
-                yield return new ValidationResult("No [AnimalPriceGroups] have been provided for [r=" + this.Name + "].\r\nAdd [AnimalPriceGroups] to include animal pricing.", new string[] { "Animal pricing" });
+                yield return new ValidationResult("No [AnimalPriceGroups] have been provided for [r=" + this.Name + "].\r\nAdd [AnimalPriceGroups] to include animal pricing.", ["Animal pricing"]);
             }
-            else if (Structure.FindChildren<AnimalPriceGroup>().Cast<AnimalPriceGroup>().Where(a => a.Value == 0).Count() > 0)
+            else if (Structure.FindChildren<AnimalPriceGroup>().Cast<AnimalPriceGroup>().Any(a => a.Value == 0))
             {
-                yield return new ValidationResult("No price [Value] has been set for some of the [AnimalPriceGroup] in [r=" + this.Name + "]\r\nThese will not result in price calculations and can be deleted.", new string[] { "Animal pricing" });
+                string warn = $"No price [Value] has been set for some of the [AnimalPriceGroups] in [r={this.Name}]{Environment.NewLine}These will not result in price calculations and can be deleted unless this is intended.";
+                Warnings.CheckAndWrite(warn, Summary, this, MessageType.Warning);
             }
         }
-
-        #endregion
-
-        #region descriptive summary
-
-        /// <inheritdoc/>
-        public override string ModelSummary()
-        {
-            return "";
-        }
-
-        /// <inheritdoc/>
-        public override string ModelSummaryInnerClosingTags()
-        {
-            string html = "";
-            if (Structure.FindChildren<AnimalPriceGroup>().Count() >= 1)
-                html += "</table></div>";
-
-            return html;
-        }
-
-        /// <inheritdoc/>
-        public override string ModelSummaryInnerOpeningTags()
-        {
-            string html = "";
-            if (Structure.FindChildren<AnimalPriceGroup>().Count() >= 1)
-                html += "<div class=\"topspacing\"><table><tr><th>Name</th><th>Filter</th><th>Value</th><th>Style</th><th>Type</th></tr>";
-            else
-                html += "<span class=\"errorlink\">No Animal Price Groups defined!</span>";
-
-            return html;
-        }
-        #endregion
-
     }
 }

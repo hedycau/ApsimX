@@ -1,4 +1,5 @@
 ﻿using Models.CLEM.Activities;
+using Models.CLEM.Extras;
 using Models.CLEM.Groupings;
 using Models.CLEM.Interfaces;
 using Models.Core;
@@ -22,7 +23,7 @@ namespace Models.CLEM.Resources
     [Version(1, 0, 1, "")]
     public class SetAttributeFromHerd : CLEMModel, ISetAttribute
     {
-        private IndividualAttribute lastInstance { get; set; } = null;
+        private IndividualAttribute lastInstance = null;
         private IEnumerable<RuminantGroup> filterGroups;
         private CLEMRuminantActivityBase ruminantActivity;
 
@@ -32,19 +33,16 @@ namespace Models.CLEM.Resources
         public string AttributeName { get; set; }
 
         /// <inheritdoc/>
-        [System.ComponentModel.DefaultValueAttribute(0)]
         [Description("Style of determining value")]
         [Required]
-        public SetAttributeFromHerdType CalculationStyle { get; set; }
+        public SetAttributeFromHerdType CalculationStyle { get; set; } = SetAttributeFromHerdType.Mean;
 
         /// <inheritdoc/>
-        [System.ComponentModel.DefaultValueAttribute(0)]
         [Description("Style of inheritance")]
         [Required]
-        public AttributeInheritanceStyle InheritanceStyle { get; set; }
+        public AttributeInheritanceStyle InheritanceStyle { get; set; } = AttributeInheritanceStyle.None;
 
         /// <inheritdoc/>
-        [System.ComponentModel.DefaultValueAttribute(false)]
         [Description("Mandatory attribute")]
         [Required]
         public bool Mandatory { get; set; }
@@ -52,19 +50,9 @@ namespace Models.CLEM.Resources
         /// <summary>
         /// Multiplier to adjust calculated value
         /// </summary>
-        [System.ComponentModel.DefaultValueAttribute(1)]
         [Description("Value multiplier")]
         [Required]
-        public float Multiplier { get; set; }
-
-        /// <summary>
-        /// Constructor
-        /// </summary>
-        public SetAttributeFromHerd()
-        {
-            base.SetDefaults();
-            base.ModelSummaryStyle = HTMLSummaryStyle.SubResource;
-        }
+        public float Multiplier { get; set; } = 1;
 
         /// <summary>An event handler to allow us to initialise ourselves.</summary>
         /// <param name="sender">The sender.</param>

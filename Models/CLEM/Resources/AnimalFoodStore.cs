@@ -1,4 +1,5 @@
-﻿using Models.Core;
+﻿using Models.CLEM.Extras;
+using Models.Core;
 using Models.Core.Attributes;
 using System;
 
@@ -14,6 +15,7 @@ namespace Models.CLEM.Resources
     [Description("Resource group for all animal food store types in the simulation")]
     [Version(1, 0, 1, "")]
     [HelpUri(@"Content/Features/Resources/AnimalFoodStore/AnimalFoodStore.htm")]
+    [MinimumTimeStepPermitted(TimeStepTypes.Daily)]
     public class AnimalFoodStore : ResourceBaseWithTransactions
     {
 

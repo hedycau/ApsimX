@@ -1,20 +1,20 @@
-﻿namespace UnitTests.Core.Run
+﻿using APSIM.Core;
+using APSIM.Shared.Utilities;
+using Models;
+using Models.Core;
+using Models.Core.Run;
+using Models.Storage;
+using NUnit.Framework;
+using System;
+using System.Collections.Generic;
+using System.Data;
+using System.IO;
+using System.Linq;
+using UnitTests.Storage;
+using static Models.Core.Run.Runner;
+
+namespace UnitTests.Core.Run
 {
-    using APSIM.Core;
-    using APSIM.Shared.Utilities;
-    using Models;
-    using Models.Core;
-    using Models.Core.ApsimFile;
-    using Models.Core.Run;
-    using Models.Storage;
-    using NUnit.Framework;
-    using System;
-    using System.Collections.Generic;
-    using System.Data;
-    using System.IO;
-    using System.Linq;
-    using UnitTests.Storage;
-    using static Models.Core.Run.Runner;
 
     /// <summary>This is a test class for the RunnableSimulationList class</summary>
     [TestFixture]
@@ -27,26 +27,6 @@
             RunTypeEnum.MultiThreaded,
             RunTypeEnum.SingleThreaded
         };
-
-        /// <summary>Initialisation code for all unit tests in this class</summary>
-        [SetUp]
-        public void Initialise()
-        {
-            database = new SQLite();
-            database.OpenDatabase(":memory:", readOnly: false);
-
-            if (ProcessUtilities.CurrentOS.IsWindows)
-            {
-                string sqliteSourceFileName = DataStoreWriterTests.FindSqlite3DLL();
-                Directory.SetCurrentDirectory(Path.GetDirectoryName(sqliteSourceFileName));
-
-                var sqliteFileName = Path.Combine(Directory.GetCurrentDirectory(), "sqlite3.dll");
-                if (!File.Exists(sqliteFileName))
-                {
-                    File.Copy(sqliteSourceFileName, sqliteFileName, overwrite: true);
-                }
-            }
-        }
 
         /// <summary>Ensure that runner can run a single simulation.</summary>
         [Test]
@@ -83,7 +63,7 @@
                 var tree = Node.Create(simulation);
 
                 // Run simulations.
-                Runner runner = new Runner(simulation, runType: typeOfRun);
+                Runner runner = new Runner([simulation], runType: typeOfRun);
                 List<Exception> errors = runner.Run();
                 Assert.That(errors, Is.Not.Null);
                 Assert.That(errors.Count, Is.EqualTo(0));
@@ -159,7 +139,7 @@
                 };
                 var tree = Node.Create(folder);
 
-                Runner runner = new Runner(folder, runType: typeOfRun);
+                Runner runner = new Runner([folder], runType: typeOfRun);
 
                 // Run simulations.
                 List<Exception> errors = runner.Run();
@@ -228,7 +208,7 @@
                                     EndDate = new DateTime(1980, 1, 4)
                                 },
                                 new MockSummary(),
-                                new Report()
+                                new Models.Report()
                                 {
                                     Name = "Report",
                                     VariableNames = new string[] {"[Clock].Today"},
@@ -240,7 +220,7 @@
                 };
                 var tree = Node.Create(folder);
 
-                Runner runner = new Runner(folder, runType: typeOfRun, simulationNamesToRun: new string[] { "Sim1" });
+                Runner runner = new Runner([folder], runType: typeOfRun, simulationNamesToRun: new string[] { "Sim1" });
 
                 // Run simulations.
                 List<Exception> errors = runner.Run();
@@ -288,7 +268,7 @@
                 var tree = Node.Create(simulation);
 
                 // Run simulations.
-                Runner runner = new Runner(simulation, runType: typeOfRun);
+                Runner runner = new Runner([simulation], runType: typeOfRun);
                 var exceptions = runner.Run();
 
                 // Make sure an exception is returned.
@@ -343,7 +323,7 @@
                     }
                 };
                 var sims = Node.Create(simulations);
-                Runner runner = new Runner(sims.Model as Simulations, runType: typeOfRun, runTests: true);
+                Runner runner = new Runner([sims.Model as Simulations], runType: typeOfRun, runTests: true);
 
                 // Run simulations.
                 var exceptions = runner.Run();
@@ -404,13 +384,13 @@
                 var sims = Node.Create(simulations);
 
                 // Run simulations.
-                Runner runner = new Runner(sims.Model as Simulations, runType: typeOfRun, runTests:true);
+                Runner runner = new Runner([sims.Model as Simulations], runType: typeOfRun, runTests:true);
                 List<Exception> errors = runner.Run();
                 Assert.That(errors, Is.Not.Null);
                 Assert.That(errors.Count, Is.EqualTo(0));
 
                 // Make sure an exception is returned.
-                var summary = simulations.FindDescendant<MockSummary>();
+                var summary = simulations.Node.FindChild<MockSummary>(recurse: true);
                 Assert.That(summary.messages.Find(m => m.Contains("Passed Test")), Is.Not.Null);
 
                 database.CloseDatabase();
@@ -446,9 +426,9 @@
                 var tree = Node.Create(simulation);
 
                 // Run simulations.
-                Runner runner = new Runner(simulation, runType: typeOfRun);
+                Runner runner = new Runner([simulation], runType: typeOfRun);
 
-                AllJobsCompletedArgs argsOfAllCompletedJobs = null;
+                IRunner.AllJobsCompletedArgs argsOfAllCompletedJobs = null;
                 runner.AllSimulationsCompleted += (sender, e) => { argsOfAllCompletedJobs = e; };
 
                 runner.Run();
@@ -506,7 +486,7 @@
             };
             var tree = Node.Create(sims);
 
-            Runner runner = new Runner(sim1);
+            Runner runner = new Runner([sim1]);
             List<Exception> errors = runner.Run();
 
             // We ran sim1 only. Therefore two post-simulation tools
@@ -543,9 +523,9 @@
                 };
                 var tree = Node.Create(simulation);
 
-                Runner runner = new Runner(simulation, runType: typeOfRun);
+                Runner runner = new Runner([simulation], runType: typeOfRun);
 
-                AllJobsCompletedArgs argsOfAllCompletedJobs = null;
+                IRunner.AllJobsCompletedArgs argsOfAllCompletedJobs = null;
                 runner.AllSimulationsCompleted += (sender, e) => { argsOfAllCompletedJobs = e; };
 
                 // Run simulations.
@@ -586,7 +566,7 @@
                     Name = $"sim{number}",
                     Children =
                     [
-                        new Report()
+                        new Models.Report()
                         {
                             Name = $"Report{number}",
                             VariableNames = ["[Clock].Today"],
@@ -619,7 +599,7 @@
 
             var tree = Node.Create(sims);
 
-            Runner runner = new Runner(sims, simulationNamesToRun: new[] { "sim1" });
+            Runner runner = new Runner([sims], simulationNamesToRun: new[] { "sim1" });
             List<Exception> errors = runner.Run();
             if (errors != null && errors.Count > 0)
                 throw errors[0];
@@ -633,7 +613,7 @@
             };
             Assert.That(testPostSim.TablesModified.OrderBy(x => x), Is.EqualTo(tablesMod.OrderBy(x => x)));
 
-            runner = new Runner(sims, simulationNamesToRun: new[] { "sim2" });
+            runner = new Runner([sims], simulationNamesToRun: new[] { "sim2" });
             errors = runner.Run();
             if (errors != null && errors.Count > 0)
                 throw errors[0];
@@ -648,7 +628,7 @@
             Assert.That(testPostSim.TablesModified.OrderBy(x => x), Is.EqualTo(tablesMod.OrderBy(x => x)));
 
             // Now run both sims
-            runner = new Runner(sims);
+            runner = new Runner([sims]);
             errors = runner.Run();
             if (errors != null && errors.Count > 0)
                 throw errors[0];
@@ -692,9 +672,9 @@
                 };
                 var tree = Node.Create(simulation);
 
-                Runner runner = new Runner(simulation, runType:typeOfRun, runSimulations:false);
+                Runner runner = new Runner([simulation], runType:typeOfRun, runSimulations:false);
 
-                AllJobsCompletedArgs argsOfAllCompletedJobs = null;
+                IRunner.AllJobsCompletedArgs argsOfAllCompletedJobs = null;
                 runner.AllSimulationsCompleted += (sender, e) => { argsOfAllCompletedJobs = e; };
 
                 // Run simulations.
@@ -702,7 +682,7 @@
 
                 // Simulation shouldn't have run. Check the summary messages to make
                 // sure there is NOT a 'Simulation completed' message.
-                var summary = simulation.FindDescendant<MockSummary>();
+                var summary = simulation.Node.FindChild<MockSummary>(recurse: true);
                 Assert.That(summary.messages.Count, Is.EqualTo(0));
 
                 Assert.That(runner.Progress, Is.EqualTo(1));
@@ -750,11 +730,11 @@
                 };
                 var tree = Node.Create(sims);
 
-                Runner runner = new Runner(sims, runType: runType, runSimulations: false);
+                Runner runner = new Runner([sims], runType: runType, runSimulations: false);
                 List<Exception> errors = runner.Run();
                 Assert.That(errors.Count, Is.EqualTo(0), errors.Count > 0 ? errors[0].ToString() : "");
 
-                storage.Reader.Refresh();
+                storage.Refresh();
                 DataTable storedData = storage.Reader.GetData(data.TableName);
                 Assert.That(storedData, Is.Not.Null);
                 Assert.That(storedData.Rows.Count, Is.EqualTo(1));
@@ -764,9 +744,10 @@
                 errors = runner.Run();
                 Assert.That(errors.Count, Is.EqualTo(0), errors.Count > 0 ? errors[0].ToString() : "");
 
-                storage.Reader.Refresh();
+                storage.Refresh();
                 storedData = storage.Reader.GetData(data.TableName);
                 Assert.That(storedData.Rows.Count, Is.EqualTo(1), "Post-simulation tool data was not cleaned when running only post-simulation tools");
+                database.CloseDatabase();
             }
         }
 
@@ -810,8 +791,10 @@
             sims.Rename("Sim2");
             File.WriteAllText(Path.Combine(path, "Sim2.apsimx"), sims.ToJSONString());
 
-            var runner = new Runner(Path.Combine(path, "*.apsimx"));
-            runner.Run();
+            Options options = new Options();
+            options.Files = [Path.Combine(path, "*.apsimx")];
+            options.NumProcessors = -1;
+            Program.Run(options);
 
             // Check simulation 1 database
             database = new SQLite();

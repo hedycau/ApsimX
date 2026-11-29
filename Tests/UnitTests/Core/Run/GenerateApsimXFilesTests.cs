@@ -1,22 +1,18 @@
-﻿namespace UnitTests.Core.Run
-{
-    using APSIM.Shared.Utilities;
-    using Models;
-    using Models.Core;
-    using Models.Core.ApsimFile;
-    using Models.Core.Run;
-    using Models.Factorial;
-    using Models.Storage;
-    using NUnit.Framework;
-    using System;
-    using System.Collections.Generic;
-    using System.IO;
-    using System.Linq;
-    using UnitTests.Storage;
-    using static Models.Core.Run.Runner;
-    using Models.Utilities.Extensions;
-    using APSIM.Core;
+﻿using Models;
+using Models.Core;
+using Models.Core.Run;
+using Models.Factorial;
+using Models.Storage;
+using NUnit.Framework;
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Models.Utilities.Extensions;
+using APSIM.Core;
 
+namespace UnitTests.Core.Run
+{
     /// <summary>This is a test class for the GenerateApsimxFiles class</summary>
     [TestFixture]
     public class GenerateApsimXFilesTests
@@ -71,7 +67,7 @@
             var progress = new List<double>();
 
             // Create a runner for our folder.
-            Runner runner = new Runner(folder);
+            Runner runner = new Runner([folder]);
             IEnumerable<string> generatedFiles = GenerateApsimXFiles.Generate(runner, 1, path, (s) => { progress.Add(s); });
 
             Assert.That(progress.Count, Is.EqualTo(2));
@@ -137,7 +133,7 @@
                 ]
             };
             var node = Node.Create(simulations);
-            Runner runner = new Runner(node.Model as Simulations);
+            Runner runner = new Runner([node.Model as Simulations]);
             string temp = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
             try
             {

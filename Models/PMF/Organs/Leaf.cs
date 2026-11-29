@@ -26,8 +26,11 @@ namespace Models.PMF.Organs
     [ViewName("UserInterface.Views.PropertyView")]
     [PresenterName("UserInterface.Presenters.PropertyPresenter")]
     [ValidParent(ParentType = typeof(Plant))]
-    public class Leaf : Model, IOrgan, ICanopy, ILeaf, IHasWaterDemand, IArbitration, IOrganDamage, IHasDamageableBiomass
+    public class Leaf : Model, IOrgan, ICanopy, ILeaf, IHasWaterDemand, IArbitration, IOrganDamage, IHasDamageableBiomass, IStructureDependency
     {
+        /// <summary>Structure instance supplied by APSIM.core.</summary>
+        [field: NonSerialized]
+        public IStructure Structure { private get; set; }
 
         /// <summary>The surface organic matter model</summary>
         [Link]
@@ -183,7 +186,7 @@ namespace Models.PMF.Organs
         {  get
             {
                 if (parentPlant.IsAlive)
-                    return Structure.Height;
+                    return LeafStructure.Height;
                 else
                     return 0.0;
             }
@@ -230,7 +233,7 @@ namespace Models.PMF.Organs
         #region Links
         /// <summary>The structure</summary>
         [Link]
-        public Structure Structure = null;
+        public Structure LeafStructure = null;
         #endregion
 
         /// <summary>A list of material (biomass) that can be damaged.</summary>
@@ -250,9 +253,9 @@ namespace Models.PMF.Organs
             //CohortPopulation - Structure.MainStemPopn
             get
             {
-                if (Structure != null)
+                if (LeafStructure != null)
                 {
-                    double fractionMainStem = Math.Min(1, Structure.MainStemPopn / Structure.TotalStemPopn);
+                    double fractionMainStem = Math.Min(1, LeafStructure.MainStemPopn / LeafStructure.TotalStemPopn);
                     return LAI * fractionMainStem;
                 }
                 else
@@ -269,9 +272,9 @@ namespace Models.PMF.Organs
             //CohortPopulation - Structure.MainStemPopn
             get
             {
-                if (Structure != null)
+                if (LeafStructure != null)
                 {
-                    double fractionBranch = Math.Max(1 - Structure.MainStemPopn / Structure.TotalStemPopn, 0);
+                    double fractionBranch = Math.Max(1 - LeafStructure.MainStemPopn / LeafStructure.TotalStemPopn, 0);
                     return LAI * fractionBranch;
                 }
                 else
@@ -366,6 +369,9 @@ namespace Models.PMF.Organs
         public double FractionNextleafExpanded = 0;
         /// <summary>The dead nodes yesterday</summary>
         public double DeadNodesYesterday = 0;//Fixme This needs to be set somewhere
+
+        /// <summary>The potential size of leaves at each leaf position</summary>
+        private double[] PotentialSize { get; set; }
         #endregion
 
         #region Outputs
@@ -391,7 +397,7 @@ namespace Models.PMF.Organs
             }
         }
 
-
+        
         /// <summary>Return the</summary>
         public double CohortCurrentRankCoverAbove
         {
@@ -487,7 +493,7 @@ namespace Models.PMF.Organs
 
         /// <summary>Gets the dead cohort no.</summary>
         [Description("Number of leaf cohorts that have fully Senesced")]
-        public double DeadCohortNo { get { return Math.Min(Leaves.Count(l => l.IsDead), Structure.finalLeafNumber.Value()); } }
+        public double DeadCohortNo { get { return Math.Min(Leaves.Count(l => l.IsDead), LeafStructure.finalLeafNumber.Value()); } }
 
         /// <summary>Gets the plant appeared green leaf no.</summary>
         [Units("/plant")]
@@ -624,11 +630,11 @@ namespace Models.PMF.Organs
                             else
                                 return Math.Min(1,
                                     Leaves[(int)ExpandedCohortNo].Age / Leaves[(int)ExpandedCohortNo].GrowthDuration *
-                                    Structure.NextLeafProportion);
+                                    LeafStructure.NextLeafProportion);
                         else
                             return 0;
                     else
-                        return Structure.NextLeafProportion - 1;
+                        return LeafStructure.NextLeafProportion - 1;
                 return 0;
             }
         }
@@ -994,7 +1000,12 @@ namespace Models.PMF.Organs
         {
             get
             {
+                //if CohortParameters have not been initialised, return no stress
                 if (CohortParameters == null)
+                    return 1;
+
+                //If there is no demand or Metabolic N, return no stress
+                if (NDemand.Total == 0 && Live.MetabolicNConc == 0)
                     return 1;
 
                 double f;
@@ -1049,6 +1060,21 @@ namespace Models.PMF.Organs
             }
         }
 
+        /// <summary>The position of the most recently fully expanded leaf</summary>
+        [Description("The position of the most recently fully expanded leaf")]
+        [Units("rank")]
+        public int MostRecentlyExpandedPosition { get; set; }
+
+        /// <summary>The size of the most recently fully expanded leaf</summary>
+        [Description("The size of the most recently fully expanded leaf")]
+        [Units("mm^2")]
+        public double MostRecentlyExpandedSize { get; set; }
+
+        /// <summary>The potential size of the most recently fully expanded leaf</summary>
+        [Description("The potential size of the most recently fully expanded leaf")]
+        [Units("mm^2")]
+        public double MostRecentlyExpandedPotentialSize { get; set; }
+
         #endregion
 
         #region Functions
@@ -1071,7 +1097,7 @@ namespace Models.PMF.Organs
         [EventSubscribe("DoPotentialPlantGrowth")]
         private void OnDoPotentialPlantGrowth(object sender, EventArgs e)
         {
-            Structure.UpdateHeight();
+            LeafStructure.UpdateHeight();
             Width = WidthFunction.Value();
             Depth = DepthFunction.Value();
 
@@ -1123,7 +1149,7 @@ namespace Models.PMF.Organs
             WaterAllocation = 0;
             CohortsAtInitialisation = 0;
             TipsAtEmergence = 0;
-            Structure.TipToAppear = 0;
+            LeafStructure.TipToAppear = 0;
             DMSupply.Clear();
             DMDemand.Clear();
             NSupply.Clear();
@@ -1131,7 +1157,7 @@ namespace Models.PMF.Organs
             PotentialEP = 0;
             WaterDemand = 0;
             LightProfile = null;
-            Structure.UpdateHeight();
+            LeafStructure.UpdateHeight();
             Width = WidthFunction.Value();
             Depth = DepthFunction.Value();
             CurrentExpandingLeaf = 0;
@@ -1197,6 +1223,8 @@ namespace Models.PMF.Organs
             needToRecalculateLiveDead = true;
             if (NewLeaf != null)
                 NewLeaf.Invoke(this, new EventArgs());
+
+            PotentialSize[i] = Leaves[i].MaxArea;
         }
 
         /// <summary>Does the nutrient allocations.</summary>
@@ -1215,7 +1243,7 @@ namespace Models.PMF.Organs
                     Detached.Add(L.Detached);
                 }
 
-                Structure.UpdateHeight();
+                LeafStructure.UpdateHeight();
 
                 //Work out what proportion of the canopy has died today.  This variable is addressed by other classes that need to perform senescence proces at the same rate as leaf senescnce
                 FractionDied = 0;
@@ -1225,13 +1253,20 @@ namespace Models.PMF.Organs
                     FractionDied = deltaDeadLeaves / GreenCohortNo;
                     DeadNodesYesterday = DeadCohortNo;
                 }
+
+                if (ExpandedCohortNo > 0)
+                {
+                    MostRecentlyExpandedPosition = ExpandedCohortNo;
+                    MostRecentlyExpandedPotentialSize = PotentialSize[ExpandedCohortNo - 1];
+                    MostRecentlyExpandedSize = CohortSize[ExpandedCohortNo - 1];
+                }
             }
         }
         /// <summary>Zeroes the leaves.</summary>
         public virtual void ZeroLeaves()
         {
-            Structure.LeafTipsAppeared = 0;
-            Structure.Clear();
+            LeafStructure.LeafTipsAppeared = 0;
+            LeafStructure.Clear();
             Leaves.Clear();
             needToRecalculateLiveDead = true;
             Summary.WriteMessage(this, "Removing leaves from plant", MessageType.Diagnostic);
@@ -1255,8 +1290,9 @@ namespace Models.PMF.Organs
         /// <param name="deadToRemove">Fraction of dead biomass to remove from simulation (0-1).</param>
         /// <param name="liveToResidue">Fraction of live biomass to remove and send to residue pool(0-1).</param>
         /// <param name="deadToResidue">Fraction of dead biomass to remove and send to residue pool(0-1).</param>
+        /// <param name="fractionStanding">Fraction of biomass that remains standing when passed to surfaceOM (0-1).</param>
         /// <returns>The amount of biomass (live+dead) removed from the plant (g/m2).</returns>
-        public double RemoveBiomass(double liveToRemove, double deadToRemove, double liveToResidue, double deadToResidue)
+        public double RemoveBiomass(double liveToRemove, double deadToRemove, double liveToResidue, double deadToResidue, double fractionStanding = 0)
         {
             bool writeToSummary = false;
             double totalBiomass = Live.Wt + Dead.Wt;
@@ -1267,7 +1303,7 @@ namespace Models.PMF.Organs
                 {
                     double remainingLiveFraction = 1.0 - (liveToResidue + liveToRemove);
                     amountRemoved += biomassRemovalModel.RemoveBiomass(liveToRemove, deadToRemove, liveToResidue, deadToResidue,
-                                                                       leaf.Live, leaf.Dead, leaf.Removed, leaf.Detached, writeToSummary);
+                                                                       leaf.Live, leaf.Dead, leaf.Removed, leaf.Detached, fractionStanding, writeToSummary);
                     leaf.LiveArea *= remainingLiveFraction;
                     Detached.Add(leaf.Detached);
                     Removed.Add(leaf.Removed);
@@ -1812,6 +1848,7 @@ namespace Models.PMF.Organs
                 if (data.MaxCover <= 0.0)
                     throw new Exception("MaxCover must exceed zero in a Sow event.");
                 MaxCover = data.MaxCover;
+                PotentialSize = new double[MaximumMainStemLeafNumber];
             }
         }
 
@@ -1835,11 +1872,11 @@ namespace Models.PMF.Organs
         [EventSubscribe("Pruning")]
         private void OnPruning(object sender, EventArgs e)
         {
-            Structure.CohortToInitialise = 0;
-            Structure.TipToAppear = 0;
-            Structure.Clear();
-            Structure.ResetStemPopn();
-            Structure.NextLeafProportion = 1.0;
+            LeafStructure.CohortToInitialise = 0;
+            LeafStructure.TipToAppear = 0;
+            LeafStructure.Clear();
+            LeafStructure.ResetStemPopn();
+            LeafStructure.NextLeafProportion = 1.0;
 
             Leaves.Clear();
             needToRecalculateLiveDead = true;
@@ -1862,9 +1899,19 @@ namespace Models.PMF.Organs
             Detached = new Biomass();
             Removed = new Biomass();
             List<LeafCohort> initialLeaves = new List<LeafCohort>();
-            foreach (LeafCohort initialLeaf in this.FindAllChildren<LeafCohort>())
+            foreach (LeafCohort initialLeaf in Structure.FindChildren<LeafCohort>(relativeTo: this))
                 initialLeaves.Add(initialLeaf);
             InitialLeaves = initialLeaves.ToArray();
+        }
+
+        /// <summary>
+        /// Simulation is now completed. Make sure that we undo any commands. i.e. reset
+        /// back to default state.
+        /// </summary>
+        [EventSubscribe("Completed")]
+        private void OnSimulationCompleted(object sender, EventArgs e)
+        {
+            Clear();
         }
 
         /// <summary>Called when crop is ending</summary>
@@ -1931,6 +1978,15 @@ namespace Models.PMF.Organs
             Senesced.Clear();
             Detached.Clear();
             Removed.Clear();
+        }
+
+        /// <summary>Clears this instance.</summary>
+        private void Clear()
+        {
+            CohortsAtInitialisation = 0;
+            MostRecentlyExpandedSize = 0;
+            MostRecentlyExpandedPosition = 0;
+            MostRecentlyExpandedPotentialSize = 0;
         }
         #endregion
 

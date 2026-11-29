@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using Models.Core;
 using System.IO;
-using APSIM.Shared.Documentation;
+using APSIM.Documentation.Tag;
 using System.Text.RegularExpressions;
 using System.Linq;
 using System.Data;
@@ -11,11 +11,12 @@ using System.Reflection;
 using APSIM.Shared.Utilities;
 using APSIM.Documentation.Models;
 using APSIM.Documentation.Bibliography;
-using Models.Core.ApsimFile;
 using APSIM.Shared.Mapping;
 using SkiaSharp;
 using APSIM.Documentation.Graphing;
 using APSIM.Core;
+using APSIM.Shared.Extensions;
+using OxyPlot;
 
 namespace APSIM.Documentation
 {
@@ -42,7 +43,7 @@ namespace APSIM.Documentation
                 name = "AgPasture";
             }
 
-            if(filename == "Lifecycle")
+            if (filename == "Lifecycle")
             {
                 filename = name.ToLower();
             }
@@ -56,10 +57,20 @@ namespace APSIM.Documentation
             if (tutorials.Contains(filename))
                 isTutorial = true;
 
-            if(filename == "SorghumDCaPST")
+            if (filename == "SorghumDCaPST")
             {
                 name = "DCaPST/Sorghum";
                 isValidation = true;
+            }
+
+            if (filename == "Agroforestry")
+            {
+                filename = "AgroforestrySystem";
+            }
+            
+            if (filename == "Lucerne")
+            {
+                filename = "LucerneValidation";
             }
 
             filename += ".apsimx";
@@ -87,7 +98,11 @@ namespace APSIM.Documentation
         /// </summary>
         public static string GetCSS()
         {
-            return ReflectionUtilities.GetResourceAsString("APSIM.Documentation.Resources.docs.css");
+            string css = "";
+            css += ReflectionUtilities.GetResourceAsString("APSIM.Documentation.Resources.prism.css");
+            css += "\n";
+            css += ReflectionUtilities.GetResourceAsString("APSIM.Documentation.Resources.docs.css");
+            return css;
         }
 
         /// <summary>
@@ -97,7 +112,8 @@ namespace APSIM.Documentation
         public static string Generate(IModel model)
         {
             string html = GenerateWeb(model);
-            html = AddBoilerplate(model.Name + " Documentation", GetCSS(), html);
+            string name = DocumentationUtilities.GetDocumentationName(model);
+            html = AddBoilerplate($"{name} Documentation", GetCSS(), html);
             return html;
         }
 
@@ -107,18 +123,19 @@ namespace APSIM.Documentation
         /// <param name="model">Path to which the file will be generated.</param>
         public static string GenerateWeb(IModel model)
         {
-            return TagsToHTMLString(AutoDocumentation.Document(model));
+            return TagsToHTMLString(AutoDocumentation.Document(model), model);
         }
 
         /// <summary>
         ///
         /// </summary>
         /// <param name="tags">Tags to be converted</param>
-        public static string TagsToHTMLString(List<ITag> tags)
+        /// <param name="model">Model being documented</param>
+        public static string TagsToHTMLString(List<ITag> tags, IModel model)
         {
-            tags.Add(new Section("References"));
-            string markdown = ConvertToMarkdown(tags, "");
-            string headerImg = ConvertToMarkdown(new List<ITag>(){AddHeaderImageTag()},"");
+            tags.Add(new Section("References",model));
+            string markdown = ConvertToMarkdown(tags, "", model, model);
+            string headerImg = ConvertToMarkdown(new List<ITag>(){AddHeaderImageTag()},"", model, model);
             markdown = headerImg + markdown;
             List<(string, string)> htmlSegments = GetAllHTMLSegments(markdown, out string output1);
             List<ICitation> citations = ProcessCitations(output1, out string output2);
@@ -136,11 +153,10 @@ namespace APSIM.Documentation
 
             var pipeline = new MarkdownPipelineBuilder().UseAdvancedExtensions().Build();
             string html = Markdown.ToHtml(output2, pipeline);
-            html = RestoreHTMLSegments(html, htmlSegments);
             html = AddTableWrappers(html);
+            html = RestoreHTMLSegments(html, htmlSegments);
             html = AddCSSClasses(html);
             html = AddContentWrapper(GetNavigationHTML(tags), html);
-
 
             return html;
         }
@@ -159,14 +175,13 @@ namespace APSIM.Documentation
         public static string GetNavigationHTML(List<ITag> tags)
         {
 
-            string html = "<div class=\"docs-navcontainer\">\n";
+            string html = "<div class=\"col-xxl-8 col-xl-9 col-lg-8 col-md-7 col-sm-7 col-10 docs-navcontainer\">\n";
             html += "<div class=\"docs-navbar\">\n";
             foreach(ITag tag in tags)
             {
                 if (tag is Section section)
                 {
-
-                    string id = section.Title.ToLower().Replace(" ", "-");
+                    string id = section.Title.ToLower().Replace(":", "").Replace(" ", "-");
                     html += $"<a href=\"#{id}\"><div class=\"docs-nav\">{section.Title}</div></a>\n";
                 }
             }
@@ -226,7 +241,7 @@ namespace APSIM.Documentation
         /// <summary>
         ///
         /// </summary>
-        public static string ConvertToMarkdown(List<ITag> tags, string heading)
+        public static string ConvertToMarkdown(List<ITag> tags, string heading, IModel root, IModel model)
         {
             string output = "";
 
@@ -242,17 +257,18 @@ namespace APSIM.Documentation
                 {
                     sectionCount += 1;
                     string sectionHeader = $"{header}{headingPrefix}{sectionCount}";
-                    output += $"{sectionHeader} {section.Title}\n\n";
-                    output += ConvertToMarkdown(section.Children, sectionHeader);
+                    string text = $"{sectionHeader} {section.Title}\n\n";
+                    text += ConvertToMarkdown(section.Children, sectionHeader, root, model);
+                    output += ReplaceInserts(text, root, section.Reference);
                 }
                 else if (tag is Paragraph paragraph)
                 {
 
-                    List<string> lines = paragraph.text.Split("\n").ToList();
+                    List<string> lines = paragraph.Text.Split("\n").ToList();
                     lines = ConvertMarkdownCode(lines);
                     foreach (string line in lines)
                     {
-                        string text = line.Trim();
+                        string text = line;
                         if (text.StartsWith('#'))
                         {
                             string hashes = "#";
@@ -261,7 +277,7 @@ namespace APSIM.Documentation
                                     hashes += "#";
                             text = hashes + text.Replace("#", "");
                         }
-                        text = ReplaceImagePathWithEncodedString(text);
+                        text = ReplaceInserts(ReplaceImagePathWithEncodedString(text), root, paragraph.Reference);
                         output += $"{text}\n";
                     }
                     output += "\n";
@@ -269,21 +285,22 @@ namespace APSIM.Documentation
                 else if (tag is Table table)
                 {
                     List<int> columnWidths = new List<int>();
-                    foreach(DataColumn col in table.data.Table.Columns)
+                    foreach(DataColumn col in table.Data.Table.Columns)
                     {
                         int maxLength = col.ColumnName.Length;
-                        foreach(DataRow row in table.data.Table.Rows)
+                        foreach(DataRow row in table.Data.Table.Rows)
                             if (row[col].ToString().Length > maxLength)
                                 maxLength = row[col].ToString().Replace("\n", "").Replace("\r", "").Length;
                         columnWidths.Add(maxLength);
                     }
 
-                    int colCount = table.data.Table.Columns.Count;
+                    string text = "";
+                    int colCount = table.Data.Table.Columns.Count;
                     string line1 = "|";
                     string line2 = "|";
                     for(int i = 0; i < colCount; i++)
                     {
-                        string content = table.data.Table.Columns[i].ColumnName;
+                        string content = table.Data.Table.Columns[i].ColumnName;
                         line1 += $" {content}";
                         for(int k = 0; k < columnWidths[i]-content.Length; k++)
                             line1 += " ";
@@ -294,25 +311,26 @@ namespace APSIM.Documentation
                             line2 += "-";
                         line2 += " |";
                     }
-                    output += line1 + "\n" + line2 + "\n";
+                    text += line1 + "\n" + line2 + "\n";
 
-                    int rowCount = table.data.Table.Rows.Count;
+                    int rowCount = table.Data.Table.Rows.Count;
                     for(int i = 0; i < rowCount; i++)
                     {
                         string line = "|";
-                        DataRow row = table.data.Table.Rows[i];
+                        DataRow row = table.Data.Table.Rows[i];
                         for(int j = 0; j < colCount; j++)
                         {
-                            DataColumn col = table.data.Table.Columns[j];
+                            DataColumn col = table.Data.Table.Columns[j];
                             string content = row[col].ToString().Replace("\n", "").Replace("\r", "");
                             line += $" {content}";
                             for(int k = 0; k < columnWidths[j]-content.Length; k++)
                                 line += " ";
                             line += " |";
                         }
-                        output += line + "\n";
+                        text += line + "\n";
                     }
-                    output += "\n";
+                    text += "\n";
+                    output += ReplaceInserts(text, root, table.Reference);
                 }
                 else if (tag is Image img)
                 {
@@ -344,30 +362,54 @@ namespace APSIM.Documentation
         /// </summary>
         public static List<ICitation> ProcessCitations(string input, out string output)
         {
-
-            Regex regex = new Regex(@"\[\w+\]");
-            MatchCollection matches = regex.Matches(input);
-
             output = input;
             List<ICitation> citations = new List<ICitation>();
-            List<string> citesFound = new List<string>();
+            Regex regex;
+            MatchCollection matches;
 
+            //Find references without overriding text and convert to standard
+            regex = new Regex(@"(?<!])\[#([^\]]+)\](?![(\[])");
+            matches = regex.Matches(input);
+            int offset = 0;
             foreach(Match match in matches)
             {
-                string value = match.Value;
-                string cleanedValue = value.Replace("[", "").Replace("]", "");
-                if (!citesFound.Contains(cleanedValue))
+                string value = match.Groups[0].Value;
+                string reference = match.Groups[1].Value;
+                ICitation citation = AutoDocumentation.Bibilography.Lookup(reference);
+                if (citation != null)
                 {
-                    citesFound.Add(cleanedValue);
-                    ICitation citation = AutoDocumentation.Bibilography.Lookup(cleanedValue);
-                    if (citation != null)
-                    {
-                        citations.Add(citation);
-                        output = output.Replace(value, $"[{citation.InTextCite}](#references)");
-                    }
+                    string markdownCite = $"[{citation.InTextCite}][#{reference}]";
+                    output = output.Remove(match.Index + offset, value.Length);
+                    output = output.Insert(match.Index + offset, markdownCite);
+                    offset += markdownCite.Length - value.Length;
                 }
             }
 
+            //Find references with overriding text
+            List<string> valuesReplaced = new List<string>();
+            List<string> citesFound = new List<string>();
+            regex = new Regex(@"\[([^\]]+)\]\[\#([^\]]+)\]");
+            matches = regex.Matches(output);
+            foreach(Match match in matches)
+            {
+                string value = match.Groups[0].Value;
+                string text = match.Groups[1].Value;
+                string reference = match.Groups[2].Value;
+                ICitation citation = AutoDocumentation.Bibilography.Lookup(reference);
+                if (citation != null)
+                {
+                    if (!citesFound.Contains(reference))
+                    {
+                        citesFound.Add(reference);
+                        citations.Add(citation);
+                    }
+                    if (!valuesReplaced.Contains(value))
+                    {
+                        valuesReplaced.Add(value);
+                        output = output.Replace(value, $"[{text}](#{reference})");
+                    }
+                }
+            }
             return citations;
         }
 
@@ -376,25 +418,74 @@ namespace APSIM.Documentation
         /// </summary>
         public static string WriteBibliography(List<ICitation> citations)
         {
-            string output = "";
-
-            // Ensure references in bibliography are sorted alphabetically
-            // by their full text.
+            // Ensure references in bibliography are sorted alphabetically by their full text.
             IEnumerable<ICitation> sorted = citations.OrderBy(c => c.BibliographyText);
 
+            string output = "";
             foreach (ICitation citation in sorted)
             {
+                //if no link, wrap in a p tag, if using a link, use a a href instead
+                string contents = $"{citation.BibliographyText}";
+                if (!string.IsNullOrEmpty(citation.URL))
+                    contents = $"[{citation.BibliographyText}]({citation.URL})";
 
-                // If a URL is provided for this citation, insert the citation
-                // as a hyperlink.
-                bool isLink = !string.IsNullOrEmpty(citation.URL);
-                if (isLink)
+                output += $"{contents}";                            //contents of reference
+                output += $"<div id=\"{citation.Name}\"></div>";    //div tag for navigation
+                output += $"\n\n";                                  //space to ensure newlines
+            }
+            return output;
+        }
+
+        /// <summary>
+        /// Replace content covered by curly braces with apsim content
+        /// </summary>
+        public static string ReplaceInserts(string input, IModel root, IModel model)
+        {
+            string output = input;
+            Regex regex = new Regex(@"{([^}\s]+)}");
+            MatchCollection matches = regex.Matches(input);
+            int offset = 0;
+            foreach(Match match in matches)
+            {
+                string value = match.Value;
+                string reference = match.Groups[1].Value;
+                IEnumerable<VariableComposite> referencedModels = model.Node.GetAllObjects(reference, LocatorFlags.ModelsOnly);
+                if (referencedModels. Count() == 0)
+                    throw new Exception($"Documentation '{model.FullPath}' cannot find reference to {reference}");
+                else if (referencedModels. Count() > 2)
                 {
-                    output += $"[{citation.BibliographyText}]({citation.URL})\n\n";
+                    string error = $"Documentation '{model.FullPath}' has reference {reference} which is ambigious and could refer to multiple models. Give a longer path to differentiate between models with the same name/type.\nDuplicates are: \n";
+                    foreach(VariableComposite variable in referencedModels)
+                        error += $"{(variable.Value as IModel).FullPath}\n";
+                    throw new Exception(error);
                 }
                 else
                 {
-                    output += $"{citation.BibliographyText}\n\n";
+                    var obj = referencedModels.First().Value;
+                    if (obj is IModel referencedModel)
+                    {
+                        List<ITag> tags = AutoDocumentation.Document(referencedModel);
+                        if (tags.Count == 1)
+                        {
+                            ITag firstTag = tags.FirstOrDefault();
+                            if (firstTag != null && firstTag is Section)
+                                tags = (firstTag as Section).Children;
+                        }
+                        string markdown = ConvertToMarkdown(tags, "", root, referencedModel).Trim();
+                        output = output.Remove(match.Index + offset, value.Length);
+                        output = output.Insert(match.Index + offset, markdown);
+                        offset += markdown.Length - value.Length;
+                    }
+                    else
+                    {
+                        string text = reference;
+                        if (obj != null)
+                            text = obj.ToString();
+
+                        output = output.Remove(match.Index + offset, value.Length);
+                        output = output.Insert(match.Index + offset, text);
+                        offset += text.Length - value.Length;
+                    }
                 }
             }
 
@@ -439,7 +530,7 @@ namespace APSIM.Documentation
             List<(string, string)> htmlSegments = new List<(string, string)>();
             int counter = 0;
 
-            Regex regex = new Regex(@"\<([\w\W][^\<]*)\>");
+            Regex regex = new Regex(@"\<([\w\W][^\<\>]*)\>");
             MatchCollection matches = regex.Matches(output);
 
             foreach(Match match in matches)
@@ -474,10 +565,10 @@ namespace APSIM.Documentation
             output = output.Replace("<h1 ", "<h1 class=\"docs-h1\" ");
             output = output.Replace("<h2 ", "<h2 class=\"docs-h2\" ");
             output = output.Replace("<img ", "<img class=\"docs-img\" ");
-            output = output.Replace("<table>", "<table class=\"docs-table\" ");
-            output = output.Replace("<th>", "<th class=\"docs-th\"> ");
-            output = output.Replace("<td>", "<td class=\"docs-td\"> ");
-            output = output.Replace("<tr>", "<tr class=\"docs-tr\"> ");
+            output = output.Replace("<table>", "<table class=\"docs-table\">");
+            output = output.Replace("<th>", "<th class=\"docs-th\">");
+            output = output.Replace("<td>", "<td class=\"docs-td\">");
+            output = output.Replace("<tr>", "<tr class=\"docs-tr\">");
             return output;
         }
 
@@ -487,9 +578,9 @@ namespace APSIM.Documentation
         public static string AddContentWrapper(string navigation, string content)
         {
             string output = "";
-            output += "<div class=\"docs-wrapper\">\n";
+            output += "<div class=\"row docs-wrapper\">\n";
             output += navigation;
-            output += "<div class=\"docs-content\">\n";
+            output += "<div class=\"col-xxl-12 col-xl-10 col-lg-9 col-md-6 col-sm-6 col-5 docs-content\">\n";
             output += content;
             output += "</div>\n";
             output += "</div>\n";
@@ -529,6 +620,9 @@ namespace APSIM.Documentation
             output += "</head>\n";
             output += "<body>\n";
             output += content;
+            output += "<script src=\"https://cdnjs.cloudflare.com/ajax/libs/prism/1.30.0/prism.min.js\"></script>";
+            output += "<script src=\"https://cdnjs.cloudflare.com/ajax/libs/prism/1.30.0/components/prism-csharp.min.js\"></script>";
+            output += "<script src=\"https://cdnjs.cloudflare.com/ajax/libs/prism/1.30.0/plugins/keep-markup/prism-keep-markup.min.js\"></script>";
             output += "</body>\n";
             output += "</html>\n";
             return output;
@@ -556,31 +650,26 @@ namespace APSIM.Documentation
             // Get consecutive lines that start with triple tabs.
             bool inCodeBlock = false;
             List<string> formattedLines = new();
-            string pdfCodeLine = @"(\t{3})(.*)";
+            string codeSyntax = @"(```)(.*)";
 
             foreach (string line in paraLines)
             {
-                if(Regex.IsMatch(line, pdfCodeLine))
-                {
+                if(Regex.IsMatch(line, codeSyntax))
                     if(!inCodeBlock)
-                    {
-                        formattedLines.Add("");
-                        formattedLines.Add("```");
                         inCodeBlock = true;
-                    }
-                    formattedLines.Add(line);
-                }
                 else
-                {
                     if(inCodeBlock)
-                    {
-                        formattedLines.Add("```");
-                        formattedLines.Add("");
                         inCodeBlock = false;
-                    }
-                    formattedLines.Add(line);
-                }
+
+                string text = line;
+
+                //add csharp language to code if not there
+                if (inCodeBlock && line.Trim() == "```")
+                    text += "csharp";
+                
+                formattedLines.Add(text);
             }
+
             return formattedLines.ToList();
         }
 
@@ -631,20 +720,28 @@ namespace APSIM.Documentation
         /// Get an image from a graph tag
         /// </summary>
         /// <param name="graph"></param>
+        /// <param name="width"></param>
+        /// <param name="height"></param>
+        /// <param name="dpi"></param>
         /// <returns></returns>
-        private static SKImage GetGraphImage(Graph graph)
+        public static SKImage GetGraphImage(Graph graph, int width = 800, int height = 600, int dpi = 96)
         {
             GraphExporter exporter = new GraphExporter();
 
-            var plot = exporter.ToPlotModel(graph);
-
-            // Temp hack - set marker size to 5. We need to review
-            // appropriate sizing for graphs in autodocs.
+            IPlotModel plot = exporter.ToPlotModel(graph);
             if (plot is OxyPlot.PlotModel model)
+            {
+                int count = model.Series.OfType<OxyPlot.Series.LineSeries>().Count();
                 foreach (var series in model.Series.OfType<OxyPlot.Series.LineSeries>())
-                    series.MarkerSize = 5;
+                {
+                    series.MarkerSize = 4;
+                    series.StrokeThickness = 1;
+                    if (count == 1)
+                        series.Color = OxyColor.FromArgb(255, 0, 77, 71);
+                }
+            }
 
-            return exporter.Export(plot, 800, 600);
+            return exporter.Export(plot, width, height, dpi);
         }
 
     }

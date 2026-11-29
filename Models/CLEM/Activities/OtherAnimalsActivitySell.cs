@@ -1,20 +1,13 @@
-﻿using Models.Core.Attributes;
-using Models.Core;
+﻿using Models.Core;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 using Models.CLEM.Interfaces;
 using System.ComponentModel.DataAnnotations;
 using Models.CLEM.Groupings;
 using Models.CLEM.Resources;
-using Microsoft.VisualBasic.FileIO;
+using Models.CLEM.Extras;
 using Newtonsoft.Json;
-using Models.LifeCycle;
-using Models.PMF.Organs;
-using Microsoft.CodeAnalysis.CSharp;
-using Docker.DotNet.Models;
 
 namespace Models.CLEM.Activities
 {
@@ -28,7 +21,7 @@ namespace Models.CLEM.Activities
     [ValidParent(ParentType = typeof(ActivitiesHolder))]
     [ValidParent(ParentType = typeof(ActivityFolder))]
     [Description("Manages the sale of specified other animals")]
-    [HelpUri(@"Content/Features/Activities/OtherAnimals/SellOtherAnimals.htm")]
+    [HelpUri(@"Content/Features/Activities/OtherAnimals/OtherAnimalsActivitySell.htm")]
     public class OtherAnimalsActivitySell : CLEMActivityBase, IHandlesActivityCompanionModels
     {
         private IEnumerable<OtherAnimalsGroup> filterGroups;
@@ -36,7 +29,7 @@ namespace Models.CLEM.Activities
         private int numberSold = 0;
         private double totalValue = 0;
         private FinanceType bankAccount = null;
-        private OtherAnimals otherAnimals { get; set; }
+        private OtherAnimals otherAnimals;
 
         /// <summary>
         /// Bank account to use
@@ -87,10 +80,14 @@ namespace Models.CLEM.Activities
             if (Resources.ResourceItemsExist<Finance>())
             {
                 if (BankAccountName == "")
+                {
                     Summary.WriteMessage(this, $"No bank account has been specified in [a={this.Name}] while Finances are available in the simulation. No financial transactions will be recorded for the purchase and sale of animals.", MessageType.Warning);
+                }
             }
             if (BankAccountName != "")
+            {
                 bankAccount = Resources.FindResourceType<Finance, FinanceType>(this, BankAccountName, OnMissingResourceActionTypes.Ignore, OnMissingResourceActionTypes.ReportErrorAndStop);
+            }
 
             otherAnimals = Resources.FindResourceGroup<OtherAnimals>();
         }
@@ -98,29 +95,25 @@ namespace Models.CLEM.Activities
         /// <inheritdoc/>
         public override LabelsForCompanionModels DefineCompanionModelLabels(string type)
         {
-            switch (type)
+            return type switch
             {
-                case "OtherAnimalsGroup":
-                    return new LabelsForCompanionModels(
-                        identifiers: new List<string>(),
-                        measures: new List<string>()
-                        );
-                case "ActivityFee":
-                case "LabourRequirement":
-                    return new LabelsForCompanionModels(
-                        identifiers: new List<string>() {
-                            "Number to sell",
-                            "Value of sales"
-                        },
-                        measures: new List<string>() {
-                            "fixed",
-                            "per head",
-                            "total"
-                        }
-                        );
-                default:
-                    return new LabelsForCompanionModels();
-            }
+                "OtherAnimalsGroup" => new LabelsForCompanionModels(
+                                        identifiers: [],
+                                        measures: []
+                                        ),
+                "ActivityFee" or "LabourRequirement" => new LabelsForCompanionModels(
+                                        identifiers: [
+                                            "Number to sell",
+                                            "Value of sales"
+                                        ],
+                                        measures: [
+                                            "fixed",
+                                            "per head",
+                                            "total"
+                                        ]
+                                        ),
+                _ => new LabelsForCompanionModels(),
+            };
         }
 
         /// <inheritdoc/>
@@ -136,8 +129,7 @@ namespace Models.CLEM.Activities
         /// <inheritdoc/>
         public override void PrepareForTimestep()
         {
-            CohortsToBeSold = otherAnimals.GetCohorts(filterGroups, true).ToList();
-
+            CohortsToBeSold = [.. otherAnimals.GetCohorts(filterGroups, true)];
             // number to sell
             numberToDo = CohortsToBeSold.Sum(a => a.AdjustedNumber);
             numberSold = 0;
@@ -151,48 +143,27 @@ namespace Models.CLEM.Activities
             Status = ActivityStatus.NotNeeded;
             foreach (var valueToSupply in valuesForCompanionModels)
             {
-                switch (valueToSupply.Key.type)
+                valuesForCompanionModels[valueToSupply.Key] = valueToSupply.Key.type switch
                 {
-                    case "OtherAnimalsGroup":
-                        valuesForCompanionModels[valueToSupply.Key] = numberToDo;
-                        break;
-                    case "LabourRequirement":
-                    case "ActivityFee":
-                        switch (valueToSupply.Key.identifier)
+                    "OtherAnimalsGroup" => numberToDo,
+                    "LabourRequirement" or "ActivityFee" => valueToSupply.Key.identifier switch
+                    {
+                        "Number to sell" => valueToSupply.Key.unit switch
                         {
-                            case "Number to sell":
-                                switch (valueToSupply.Key.unit)
-                                {
-                                    case "fixed":
-                                        valuesForCompanionModels[valueToSupply.Key] = 1;
-                                        break;
-                                    case "per head":
-                                        valuesForCompanionModels[valueToSupply.Key] = numberToDo;
-                                        break;
-                                    default:
-                                        throw new NotImplementedException(UnknownUnitsErrorText(this, valueToSupply.Key));
-                                }
-                                break;
-                            case "Value of sales":
-                                switch (valueToSupply.Key.unit)
-                                {
-                                    case "fixed":
-                                        valuesForCompanionModels[valueToSupply.Key] = 1;
-                                        break;
-                                    case "total":
-                                        valuesForCompanionModels[valueToSupply.Key] = totalValue;
-                                        break;
-                                    default:
-                                        throw new NotImplementedException(UnknownUnitsErrorText(this, valueToSupply.Key));
-                                }
-                                break;
-                            default:
-                                throw new NotImplementedException(UnknownCompanionModelErrorText(this, valueToSupply.Key));
-                        }
-                        break;
-                    default:
-                        throw new NotImplementedException(UnknownCompanionModelErrorText(this, valueToSupply.Key));
-                }
+                            "fixed" => 1,
+                            "per head" => numberToDo,
+                            _ => throw new NotImplementedException(UnknownUnitsErrorText(this, valueToSupply.Key)),
+                        },
+                        "Value of sales" => valueToSupply.Key.unit switch
+                        {
+                            "fixed" => 1,
+                            "total" => (double?)totalValue,
+                            _ => throw new NotImplementedException(UnknownUnitsErrorText(this, valueToSupply.Key)),
+                        },
+                        _ => throw new NotImplementedException(UnknownCompanionModelErrorText(this, valueToSupply.Key)),
+                    },
+                    _ => throw new NotImplementedException(UnknownCompanionModelErrorText(this, valueToSupply.Key)),
+                };
             }
             return null;
         }
@@ -218,7 +189,6 @@ namespace Models.CLEM.Activities
         public override void PerformTasksForTimestep(double argument = 0)
         {
             Status = ActivityStatus.NotNeeded;
-            // Perform sales
 
             double finalSaleAmount = 0;
             // walk through each OtherAnimalsGroup and sell the required number using the NumberAdjusted property
@@ -226,7 +196,7 @@ namespace Models.CLEM.Activities
             {
                 OtherAnimalsTypeCohort newCohort = new ()
                 {
-                    Age = cohort.Age,
+                    AgeDetails = new int[] { 0, 0, cohort.AgeDetails.InDays },
                     Weight = cohort.Weight,
                     Number = cohort.AdjustedNumber,
                     AdjustedNumber = cohort.AdjustedNumber,
@@ -241,11 +211,11 @@ namespace Models.CLEM.Activities
             }
 
             if (numberSold == 0)
+            {
                 return;
+            }
 
-            // payment to nominated bank accounts
-            bankAccount?.Add(finalSaleAmount, this, PredictedAnimalType, TransactionCategory);
-
+            bankAccount?.AddToResource(finalSaleAmount, this, PredictedAnimalType, TransactionCategory);
             SetStatusSuccessOrPartial(numberSold < numberToDo);
         }
     }

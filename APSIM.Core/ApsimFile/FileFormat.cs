@@ -1,4 +1,5 @@
 ﻿using System.Reflection;
+using Models.Core;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using Newtonsoft.Json.Serialization;
@@ -25,9 +26,31 @@ public class FileFormat
 
     /// <summary>Create a simulations object by reading the specified filename.</summary>
     /// <param name="fileName">Name of the file.</param>
+    /// <param name="type">The object type to return</param>
+    /// <param name="errorHandler">Error handler to call on exception</param>
+    /// <param name="initInBackground">Initialise on a background thread?</param>
+    /// <returns></returns>
+    public static Node ReadFromFile(string fileName, Type type, Action<Exception> errorHandler = null, bool initInBackground = false)
+    {
+        return ReadFromFileAndReturnConvertState(fileName, type, errorHandler, initInBackground).head;
+    }
+
+    /// <summary>Create a simulations object by reading the specified filename.</summary>
+    /// <param name="fileName">Name of the file.</param>
     /// <param name="errorHandler">Error handler to call on exception</param>
     /// <param name="initInBackground">Initialise on a background thread?</param>
     public static (Node head, bool didConvert, JObject json) ReadFromFileAndReturnConvertState<T>(string fileName, Action<Exception> errorHandler = null, bool initInBackground = false)
+    {
+        return ReadFromFileAndReturnConvertState(fileName, typeof(T), errorHandler, initInBackground);
+    }
+
+
+    /// <summary>Create a simulations object by reading the specified filename.</summary>
+    /// <param name="fileName">Name of the file.</param>
+    /// <param name="type">The object type to return</param>
+    /// <param name="errorHandler">Error handler to call on exception</param>
+    /// <param name="initInBackground">Initialise on a background thread?</param>
+    public static (Node head, bool didConvert, JObject json) ReadFromFileAndReturnConvertState(string fileName, Type type, Action<Exception> errorHandler = null, bool initInBackground = false)
     {
         try
         {
@@ -35,7 +58,7 @@ public class FileFormat
                 throw new Exception("Cannot read file: " + fileName + ". File does not exist.");
 
             string contents = File.ReadAllText(fileName);
-            return ReadFromStringAndReturnConvertState<T>(contents, errorHandler, initInBackground, fileName);
+            return ReadFromStringAndReturnConvertState(contents, type, errorHandler, initInBackground, fileName);
         }
         catch (Exception err)
         {
@@ -50,15 +73,16 @@ public class FileFormat
     /// <param name="fileName">The optional filename where the string came from. This is required by the converter, when it needs to modify the .db file.</param>
     public static Node ReadFromString<T>(string st, Action<Exception> errorHandler = null, bool initInBackground = false, string fileName = null)
     {
-        return ReadFromStringAndReturnConvertState<T>(st, errorHandler, initInBackground, fileName).head;
+        return ReadFromStringAndReturnConvertState(st, typeof(T), errorHandler, initInBackground, fileName).head;
     }
 
     /// <summary>Convert a string (json or xml) to a model.</summary>
     /// <param name="st">The string to convert.</param>
+    /// <param name="type">The object type to return</param>
     /// <param name="errorHandler">Error handler to call on exception</param>
     /// <param name="initInBackground">Initialise on a background thread?</param>
     /// <param name="fileName">The optional filename where the string came from. This is required by the converter, when it needs to modify the .db file.</param>
-    public static (Node head, bool didConvert, JObject json) ReadFromStringAndReturnConvertState<T>(string st, Action<Exception> errorHandler = null, bool initInBackground = false, string fileName = null)
+    internal static (Node head, bool didConvert, JObject json) ReadFromStringAndReturnConvertState(string st, Type type, Action<Exception> errorHandler = null, bool initInBackground = false, string fileName = null)
     {
         // Run the converter.
         var converter = Converter.DoConvert(st, -1, fileName);
@@ -68,7 +92,7 @@ public class FileFormat
             TypeNameHandling = TypeNameHandling.Auto,
             DateParseHandling = DateParseHandling.None
         };
-        INodeModel newModel = JsonConvert.DeserializeObject<T>(converter.Root.ToString(), settings) as INodeModel;
+        INodeModel newModel = JsonConvert.DeserializeObject(converter.Root.ToString(), type, settings) as INodeModel;
 
         var head = Node.Create(newModel, errorHandler, initInBackground, fileName);
         return (head, converter.DidConvert, converter.Root);
@@ -119,7 +143,7 @@ public class FileFormat
             property.ShouldSerialize = instance =>
             {
                 var attributes = member.GetCustomAttributes();
-                bool propertyHasLinkOrJsonIgnore = attributes.Any(a => a.GetType().Name == "Link" || a.GetType().Name == "JsonIgnore");
+                bool propertyHasLinkOrJsonIgnore = attributes.Any(a => a.GetType().Name == "LinkAttribute" || a.GetType().Name == "JsonIgnoreAttribute");
                 if (propertyHasLinkOrJsonIgnore)
                     return false;
 
@@ -132,11 +156,12 @@ public class FileFormat
                 if (!(member is PropertyInfo property) ||
                     !property.GetMethod.IsPublic ||
                     !property.CanWrite ||
+                    property.PropertyType.Name == "IStructure" ||
                     property.SetMethod.IsPrivate)
                     return false;
 
                 // If a memberinfo has a description attribute serialise it.
-                bool propertyHasDescription = attributes.Any(a => a.GetType().Name == "Description");
+                bool propertyHasDescription = attributes.Any(a => a.GetType().Name == "DescriptionAttribute");
                 if (propertyHasDescription)
                     return true;
 
@@ -190,15 +215,25 @@ public class FileFormat
             /// </remarks>
             private IEnumerable<INodeModel> ChildrenToSerialize(INodeModel model)
             {
+                if (model.ReadOnly)
+                    return [];
+
                 if (model.GetType().Name == "Manager")
                     return [];
 
-                // Serialise all child if ResourceName is empty.
+                // Serialise all child if ResourceName is empty and isn't read only
+                IEnumerable<INodeModel> children = new List<INodeModel>();
                 if (string.IsNullOrEmpty(model.ResourceName))
-                    return model.GetChildren();
-
-                // Return a collection of child models that aren't from a resource.
-                return Resource.Instance.RemoveResourceChildren(model);
+                    children = model.GetChildren();
+                else
+                    children = Resource.Instance.RemoveResourceChildren(model);
+                
+                //Remove read only children
+                List<INodeModel> childrenToReturn = new List<INodeModel>();
+                foreach(INodeModel node in children)
+                    if (node.ReadOnly == false)
+                        childrenToReturn.Add(node);
+                return childrenToReturn;
             }
         }
     }

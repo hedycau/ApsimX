@@ -1,20 +1,17 @@
-﻿namespace UnitTests
+﻿using APSIM.Shared.Utilities;
+using APSIM.Core;
+using Models.Core;
+using Models.PostSimulationTools;
+using Models.PreSimulationTools;
+using Models.Storage;
+using NUnit.Framework;
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Reflection;
+
+namespace UnitTests
 {
-    using APSIM.Shared.Utilities;
-    using Models;
-    using Models.Core;
-    using Models.Core.ApsimFile;
-    using Models.PostSimulationTools;
-    using Models.Soils;
-    using Models.Soils.Nutrients;
-    using Models.Storage;
-    using Models.Surface;
-    using NUnit.Framework;
-    using System;
-    using System.Collections.Generic;
-    using System.IO;
-    using System.Reflection;
-    using UnitTests.Soils;
 
     public class PredictedObservedTests
     {
@@ -36,14 +33,14 @@
         [SetUp]
         public void Initialise()
         {
-            if (ProcessUtilities.CurrentOS.IsWindows)
-            {
-                string sqliteSourceFileName = FindSqlite3DLL();
-                Directory.SetCurrentDirectory(Path.GetDirectoryName(sqliteSourceFileName));
-            }
-
             database = new SQLite();
             database.OpenDatabase(":memory:", readOnly: false);
+        }
+
+        [TearDown]
+        public void Cleanup()
+        {
+            database?.CloseDatabase();
         }
 
         [Test]
@@ -90,19 +87,19 @@
             Utilities.InjectLink(PO, "dataStore", dataStore);
             PO.Run();
             dataStore.Writer.Stop();
-            dataStore.Reader.Refresh();
+            dataStore.Refresh();
             var data = dataStore.Reader.GetData("PredictedObserved");
 
             Assert.That(
                 Utilities.CreateTable(new string[] { "CheckpointName", "CheckpointID", "SimulationName", "SimulationID",                     "Col1", "Observed.Col2", "Predicted.Col2", "Pred-Obs.Col2" },
-                   new List<object[]> { new object[] {      "Current",              1,           "Sim1",              1, new DateTime(2017, 01, 01),            100.0,             1.0,          -99.0},    
-                                        new object[] {      "Current",              1,           "Sim1",              1, new DateTime(2017, 01, 02),            200.0,             2.0,         -198.0},    
-                                        new object[] {      "Current",              1,           "Sim1",              1, new DateTime(2017, 01, 03),            300.0,             3.0,         -297.0},    
-                                        new object[] {      "Current",              1,           "Sim1",              1, new DateTime(2017, 01, 04),            400.0,             4.0,         -396.0},    
-                                        new object[] {      "Current",              1,           "Sim2",              2, new DateTime(2017, 01, 01),            210.0,            21.0,         -189.0},    
-                                        new object[] {      "Current",              1,           "Sim2",              2, new DateTime(2017, 01, 02),            220.0,            22.0,         -198.0},    
-                                        new object[] {      "Current",              1,           "Sim2",              2, new DateTime(2017, 01, 03),            230.0,            23.0,         -207.0},    
-                                        new object[] {      "Current",              1,           "Sim2",              2, new DateTime(2017, 01, 04),            240.0,            24.0,         -216.0},    
+                   new List<object[]> { new object[] {      "Current",              1,           "Sim1",              1, new DateTime(2017, 01, 01),            100.0,             1.0,          -99.0},
+                                        new object[] {      "Current",              1,           "Sim1",              1, new DateTime(2017, 01, 02),            200.0,             2.0,         -198.0},
+                                        new object[] {      "Current",              1,           "Sim1",              1, new DateTime(2017, 01, 03),            300.0,             3.0,         -297.0},
+                                        new object[] {      "Current",              1,           "Sim1",              1, new DateTime(2017, 01, 04),            400.0,             4.0,         -396.0},
+                                        new object[] {      "Current",              1,           "Sim2",              2, new DateTime(2017, 01, 01),            210.0,            21.0,         -189.0},
+                                        new object[] {      "Current",              1,           "Sim2",              2, new DateTime(2017, 01, 02),            220.0,            22.0,         -198.0},
+                                        new object[] {      "Current",              1,           "Sim2",              2, new DateTime(2017, 01, 03),            230.0,            23.0,         -207.0},
+                                        new object[] {      "Current",              1,           "Sim2",              2, new DateTime(2017, 01, 04),            240.0,            24.0,         -216.0},
                    })
                .IsSame(data), Is.True);
         }
@@ -150,7 +147,7 @@
             Utilities.InjectLink(PO, "dataStore", dataStore);
             PO.Run();
             dataStore.Writer.Stop();
-            dataStore.Reader.Refresh();
+            dataStore.Refresh();
             var data = dataStore.Reader.GetData("PredictedObserved");
 
             Assert.That(
@@ -167,6 +164,51 @@
                .IsSame(data), Is.True);
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ImportedPredictedObservedWritesRelativeComparisonPath(bool useRootMacro)
+        {
+            CreateTable(database);
+            var columns = new List<string> { "CheckpointID", "SimulationID", "Col1", "Col2" };
+            var rows = new List<object[]> { new object[] { 1, 1, new DateTime(2017, 1, 1), 1.0 } };
+            database.InsertRows("Report", columns, rows);
+            database.InsertRows("Observed", columns, rows);
+
+            var dataStore = new DataStore(database);
+            dataStore.Writer.TablesModified.Add("Observed");
+            var predictedObserved = new PredictedObserved
+            {
+                Name = "PO",
+                PredictedTableName = "Report",
+                ObservedTableName = "Observed",
+                FieldNameUsedForMatch = "Col1"
+            };
+            var import = new Virtual
+            {
+                Name = "Virtual",
+                FileName = useRootMacro ? "%root%/Tests/Validation/Barley/Barley.apsimx"
+                                        : Path.Combine("..", "Validation", "Barley.apsimx"),
+                ModelPaths = [],
+                Children = new List<IModel> { predictedObserved }
+            };
+            var simulations = new Simulations { Children = new List<IModel> { import } };
+            string sourceDirectory = useRootMacro
+                ? Path.Combine(PathUtilities.GetApsimXDirectory(), "Prototypes", "BarleyWinterCereal")
+                : Path.GetTempPath();
+            Node.Create(simulations, fileName: Path.Combine(sourceDirectory, "Prototype.apsimx"));
+            Utilities.InjectLink(predictedObserved, "dataStore", dataStore);
+
+            predictedObserved.Run();
+            dataStore.Writer.Stop();
+            dataStore.Refresh();
+
+            var metadata = dataStore.Reader.GetData("_PredictedObserved");
+            string expectedPath = useRootMacro
+                ? Path.Combine("..", "..", "Tests", "Validation", "Barley", "Barley.apsimx")
+                : Path.Combine("..", "Validation", "Barley.apsimx");
+            Assert.That(metadata.Rows[0]["comparison"], Is.EqualTo(expectedPath));
+        }
+
         /// <summary>Create a table that we can test</summary>
         private static void CreateTable(IDatabaseConnection database)
         {
@@ -176,7 +218,7 @@
             database.CreateTable("_Checkpoints", columnNames, columnTypes);
             List<object[]> rows = new List<object[]>
             {
-                new object[] { 1, "Current", string.Empty, string.Empty }
+                new object[] { 1, "Current", string.Empty, string.Empty, 0 }
             };
             database.InsertRows("_Checkpoints", columnNames, rows);
 

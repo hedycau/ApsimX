@@ -39,7 +39,7 @@ namespace Models.Core
             if (recurse)
             {
                 List<IModel> allModels = new List<IModel>() { rootNode };
-                allModels.AddRange(rootNode.FindAllDescendants());
+                allModels.AddRange(rootNode.Node.FindChildren<IModel>(recurse: true));
                 foreach (IModel modelNode in allModels)
                 {
                     if (modelNode.Enabled)
@@ -84,7 +84,7 @@ namespace Models.Core
         public void Unresolve(IModel model, bool allLinks)
         {
             List<IModel> allModels = new List<IModel>() { model };
-            allModels.AddRange(model.FindAllDescendants());
+            allModels.AddRange(model.Node.FindChildren<IModel>(recurse: true));
             foreach (IModel modelNode in allModels)
             {
                 // Go looking for private [Link]s
@@ -124,7 +124,7 @@ namespace Models.Core
                     matches = services.FindAll(s => fieldType.IsAssignableFrom(s.GetType()));
                     if (matches.Count == 0 && obj is IModel)
                     {
-                        Simulation parentSimulation = (obj as IModel).FindAncestor<Simulation>();
+                        Simulation parentSimulation = (obj as IModel).Node.FindParent<Simulation>(recurse: true);
                         if (typeof(IEvent).IsAssignableFrom(fieldType) && parentSimulation != null)
                             matches.Add(new Events(obj as IModel));
                     }
@@ -138,7 +138,7 @@ namespace Models.Core
                                 IModel ancestor = GetParent(model, fieldType);
                                 if (ancestor == null)
                                 {
-                                    if (throwOnFail)
+                                    if (throwOnFail && !link.IsOptional)
                                         throw new Exception($"Unable to resolve link {field.Name} in model {model.FullPath}: {model.Name} has no ancestors of type {fieldType.Name}");
                                     continue;
                                 }
@@ -146,6 +146,23 @@ namespace Models.Core
                             }
                             else
                                 throw new Exception($"Unable to resolve ancestor link {field.Name} in object of type {obj.GetType()}: object is not a model");
+                        }
+                        else if (link.Type == LinkType.Sibling)
+                        {
+                            matches = new List<object>();
+                            if (obj is IModel model)
+                            {
+                                IModel sibling = GetSibling(model, fieldType);
+                                if (sibling == null)
+                                {
+                                    if (throwOnFail && !link.IsOptional)
+                                        throw new Exception($"Unable to resolve link {field.Name} in model {model.FullPath}: {model.Name} has no siblings of type {fieldType.Name}");
+                                    continue;
+                                }
+                                matches.Add(sibling);
+                            }
+                            else
+                                throw new Exception($"Unable to resolve sibling link {field.Name} in object of type {obj.GetType()}: object is not a model");
                         }
                         else if (link.Type == LinkType.Path)
                         {
@@ -184,9 +201,11 @@ namespace Models.Core
                     }
                     else if (matches.Count == 0)
                     {
-                        string errorMsg = "Cannot find a match for link " + field.Name + " in model " + GetFullName(obj);
+                        string typeOfLinkedModel = field.DataType.ToString().Substring(field.DataType.ToString().LastIndexOf('.')+1);
+                        string errorMsg = $"Cannot find a match for linked property {field.Name} of type {typeOfLinkedModel} in model " + GetFullName(obj);
+                        errorMsg += $"\nTo fix this error, add a model of type {typeOfLinkedModel} to you simulation. If that model already exists, make sure it is within the same simulation as {GetFullName(obj)}.";
                         if (obj is IScript)
-                            if ((obj as Model).FindAncestor<Folder>() != null)
+                            if ((obj as Model).Node.FindParent<Folder>(recurse: true) != null)
                                 errorMsg += "\nIf the manager script is within a folder, it's linking scope will be limited to that folder.";
 
                         if (throwOnFail && !link.IsOptional)
@@ -208,7 +227,18 @@ namespace Models.Core
         /// <returns>The matching parent</returns>
         private IModel GetParent(IModel model, Type type)
         {
-            return model.FindAllAncestors().FirstOrDefault(m => type.IsAssignableFrom(m.GetType()));
+            return model.Node.FindParents<IModel>().FirstOrDefault(m => type.IsAssignableFrom(m.GetType()));
+        }
+
+        /// <summary>
+        /// Determine the type of an object and return its parent of the specified type.
+        /// </summary>
+        /// <param name="model">A model.</param>
+        /// <param name="type">The type of sibling to find.</param>
+        /// <returns>The matching sibling</returns>
+        private IModel GetSibling(IModel model, Type type)
+        {
+            return model.Node.FindSiblings<IModel>().FirstOrDefault(m => type.IsAssignableFrom(m.GetType()));
         }
 
         /// <summary>

@@ -3,8 +3,7 @@ using Models;
 using Models.Core;
 using NUnit.Framework;
 using System;
-using APSIM.Shared.Documentation;
-using Models.Core.ApsimFile;
+using APSIM.Documentation.Tag;
 using Models.Core.Run;
 using System.Collections.Generic;
 using System.IO;
@@ -127,9 +126,7 @@ namespace UnitTests.ManagerTests
                     }
                 }
             };
-
-            var runner = new Runner(simulations);
-            Assert.That(runner.Run(), Is.Not.Null);
+            Assert.Throws<Exception>(() => Node.Create(simulations));            
         }
 
         /// <summary>
@@ -142,7 +139,7 @@ namespace UnitTests.ManagerTests
         {
             string json = ReflectionUtilities.GetResourceAsString("UnitTests.bork.apsimx");
             IModel file = FileFormat.ReadFromString<Simulations>(json).Model as IModel;
-            Simulation sim = file.FindInScope<Simulation>();
+            Simulation sim = file.Node.Find<Simulation>();
             Assert.DoesNotThrow(() => sim.Run());
         }
 
@@ -180,7 +177,7 @@ namespace UnitTests.ManagerTests
 
             foreach (Runner.RunTypeEnum runType in Enum.GetValues(typeof(Runner.RunTypeEnum)))
             {
-                Runner runner = new Runner(sims);
+                Runner runner = new Runner([sims]);
                 List<Exception> errors = runner.Run();
                 if (errors != null && errors.Count > 0)
                     throw errors[0];
@@ -242,11 +239,11 @@ namespace UnitTests.ManagerTests
                     }
                 }
             };
-            //Apsim.InitialiseModel(simulations);
+            Node.Create(simulations);
 
             var storage = simulations.Children[0].Children[2] as MockStorage;
 
-            var runner = new Runner(simulations);
+            var runner = new Runner([simulations]);
             runner.Run();
 
             double[] actual = storage.Get<double>("[Script2].B");
@@ -265,10 +262,10 @@ namespace UnitTests.ManagerTests
             Simulations file = FileFormat.ReadFromString<Simulations>(json).Model as Simulations;
 
             // Run the file.
-            var Runner = new Runner(file);
+            var Runner = new Runner([file]);
             Runner.Run();
 
-            Summary sum = file.FindDescendant<Summary>();
+            Summary sum = file.Node.FindChild<Summary>(recurse: true);
             bool found = false;
             foreach (Message message in sum.GetMessages("Simulation"))
                 if (message.Text.Contains("Correct Manager Called"))
@@ -288,7 +285,7 @@ namespace UnitTests.ManagerTests
             var tree = FileFormat.ReadFromString<Simulations>(json, e => {return;}, false);
             Simulations file = tree.Model as Simulations;
 
-            var Runner = new Runner(file);
+            var Runner = new Runner([file]);
             Runner.Run();
 
             Assert.Pass();
@@ -309,6 +306,16 @@ namespace UnitTests.ManagerTests
             testManager = createManager();
             Assert.DoesNotThrow(() => typeof(Manager).InvokeMember("OnStartOfSimulation", reflectionFlagsMethods, null, testManager, new object[] { new object(), new EventArgs() }));
             Assert.That(testManager.Parameters.Count, Is.EqualTo(1));
+
+            //should not work
+            //empty string should be allowed, but would do nothing
+            testManager.Code = "";
+            Assert.DoesNotThrow(() => typeof(Manager).InvokeMember("OnStartOfSimulation", reflectionFlagsMethods, null, testManager, new object[] { new object(), new EventArgs() }));
+
+            //should not work
+            //need to wrap this in a try catch as it will throw an exception for bad code
+            try { testManager.Code = "asdf"; } catch { }
+            Assert.Throws<TargetInvocationException>(() => typeof(Manager).InvokeMember("OnStartOfSimulation", reflectionFlagsMethods, null, testManager, new object[] { new object(), new EventArgs() }));
         }
 
         /// <summary>
@@ -573,6 +580,21 @@ namespace UnitTests.ManagerTests
         {
             Manager testManager = createManager();
             Assert.That(testManager.Script, Is.Not.Null);
+        }
+
+        /// <summary>
+        /// Test that the ManagementToolbox.apsimx file can be loaded without throwing exceptions.
+        /// If any of the manager scripts in this toolbox have issues compiling, this test will fail.
+        /// </summary>
+        [Test]
+        public void TestManagementToolboxDoesNotThrowExceptions()
+        {
+            string binDirectory = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
+            // The toolbox files are located in ApsimNG/Resources/Toolboxes relative to the bin directory.
+            string toolboxFileDirectory = Path.GetFullPath(Path.Combine(binDirectory, "..", "..", "..", "ApsimNG", "Resources", "Toolboxes"));
+            IEnumerable<string> toolboxFileNames = Directory.GetFiles(toolboxFileDirectory, "*.apsimx", SearchOption.AllDirectories);
+            string managementToolboxFilePath = toolboxFileNames.FirstOrDefault(f => f.Contains("ManagementToolbox.apsimx"));
+            Assert.DoesNotThrow(() => {Node node = FileFormat.ReadFromFile<Simulations>(managementToolboxFilePath);});
         }
     }
 }

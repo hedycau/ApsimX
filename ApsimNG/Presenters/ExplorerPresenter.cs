@@ -1,19 +1,18 @@
-﻿using System;
+﻿using APSIM.Core;
+using APSIM.Shared.Utilities;
+using Models;
+using Models.Core;
+using Models.Core.Run;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Threading.Tasks;
-using APSIM.Core;
-using APSIM.Shared.Utilities;
-using Models;
-using Models.Core;
-using Models.Core.ApsimFile;
-using Models.Core.Run;
 using UserInterface.Commands;
 using UserInterface.Interfaces;
 using UserInterface.Views;
-using Utility;
+using APSIMNG.Utility;
 
 namespace UserInterface.Presenters
 {
@@ -134,6 +133,24 @@ namespace UserInterface.Presenters
             }
         }
 
+        /// <summary>
+        /// Monitors our associated .apsimx file to detect any changes made by other applications
+        /// </summary>
+        private FileSystemWatcher watcher;
+
+        /// <summary>
+        /// When another application modifies our .apsimx file, multiple notifications may occur 
+        /// (for example, multiple writes to the file) in a short time frame. This variable stores
+        /// the time a notification was received so that subsequent notifications a few milliseconds
+        /// later can be ignored.
+        /// </summary>
+        private DateTime _lastTimeFileWatcherEventRaised;
+
+        /// <summary>
+        /// Set to "true" when an .apsimx file is being re-loaded from disk
+        /// </summary>
+        private bool reloadingFile = false;
+
         private string GetPathToNode(IModel model)
         {
             if (model is Simulations)
@@ -153,26 +170,21 @@ namespace UserInterface.Presenters
         {
             // When the user undoes/redoes something we want to select the affected
             // model. Therefore we can use the same callback for both events.
-            this.ApsimXFile = model as Simulations;
+            ApsimXFile = model as Simulations;
             this.view = view as IExplorerView;
-            this.CommandHistory = new CommandHistory(this.view.Tree);
-            this.mainMenu = new MainMenu(MainPresenter);
-            this.ContextMenu = new ContextMenu(this);
+            mainMenu = new MainMenu(MainPresenter);
+            ContextMenu = new ContextMenu(this);
             ApsimXFile.Links.Resolve(ContextMenu);
 
-            this.view.Tree.SelectedNodeChanged += this.OnNodeSelected;
-            this.view.Tree.DragStarted += this.OnDragStart;
-            this.view.Tree.AllowDrop += this.OnAllowDrop;
-            this.view.Tree.Droped += this.OnDrop;
-            this.view.Tree.Renamed += this.OnRename;
-
-            Populate();
+            RebuildTree();
+            CommandHistory = new CommandHistory(Tree);
 
             ApsimFileMetadata file = Configuration.Settings.GetMruFile(ApsimXFile.FileName);
             if (file != null && file.ExpandedNodes != null)
                 this.view.Tree.ExpandNodes(file.ExpandedNodes);
 
             this.PopulateMainMenu();
+            this.CreateWatcher();
 
             // After opening a file, ensure that the root node is selected.
             SelectNode(ApsimXFile, false);
@@ -201,17 +213,43 @@ namespace UserInterface.Presenters
         }
 
         /// <summary>
-        /// Fully populate/refresh the view.
+        /// Recreate the explorer tree view (that holds the file structure)
+        /// This will initialise the entire tree and rebuild it from scratch.
+        /// it may also cause other unexpected behaviour such as changing the 
+        /// scrollbar position. Any expanded nodes will remain expanded.
         /// </summary>
-        /// <remarks>
-        /// This will remove all nodes from the tree and rebuild it from scratch.
-        /// This will be slower than calling RefreshNode() and passing in the
-        /// top-level node, and it may also cause other unexpected behaviour such
-        /// as changing the scrollbar position. Any expanded nodes will remain expanded.
-        /// </remarks>
-        public void Populate()
+        public void RebuildTree()
         {
-            view.Tree.Populate(GetNodeDescription(ApsimXFile));
+            MainPresenter.ClearStatusPanel();
+            string selectedNode = "";
+            List<string> expandedNodes = new List<string>();
+            if (view.Tree != null)
+            {
+                if (view.Tree.ContextMenu != null)
+                {
+                    view.Tree.ContextMenu.Destroy();
+                    view.Tree.ContextMenu = null;
+                }
+                selectedNode =  view.Tree.SelectedNode;
+                expandedNodes = (view.Tree as TreeView).GetExpandedRows();
+                view.Tree.SelectedNodeChanged -= this.OnNodeSelected;
+                view.Tree.DragStarted -= this.OnDragStart;
+                view.Tree.AllowDrop -= this.OnAllowDrop;
+                view.Tree.Droped -= this.OnDrop;
+                view.Tree.Renamed -= this.OnRename;
+            }
+
+            (view as ExplorerView).RebuildTree(GetNodeDescription(ApsimXFile), expandedNodes);
+
+            if (CommandHistory != null)
+                CommandHistory.UpdateTree(this.view.Tree);
+            if (!string.IsNullOrEmpty(selectedNode))
+                view.Tree.SelectedNode = selectedNode;
+            view.Tree.SelectedNodeChanged += this.OnNodeSelected;
+            view.Tree.DragStarted += this.OnDragStart;
+            view.Tree.AllowDrop += this.OnAllowDrop;
+            view.Tree.Droped += this.OnDrop;
+            view.Tree.Renamed += this.OnRename;
         }
 
         /// <summary>Detach the model from the view.</summary>
@@ -230,12 +268,23 @@ namespace UserInterface.Presenters
                 // Don't rethrow - this is not a critical operation.
             }
 
+            if (this.watcher != null)
+            {
+                this.watcher.Changed -= OnWatcherSignal;
+                this.watcher.Created -= OnWatcherSignal;
+                this.watcher.Dispose();
+                this.watcher = null;
+            }
             this.view.Tree.SelectedNodeChanged -= this.OnNodeSelected;
             this.view.Tree.DragStarted -= this.OnDragStart;
             this.view.Tree.AllowDrop -= this.OnAllowDrop;
             this.view.Tree.Droped -= this.OnDrop;
             this.view.Tree.Renamed -= this.OnRename;
-            this.view.Tree.ContextMenu.Destroy();
+            if (view.Tree.ContextMenu != null)
+            {
+                view.Tree.ContextMenu.Destroy();
+                view.Tree.ContextMenu = null;
+            }
             this.HideRightHandPanel();
             if (this.view is Views.ExplorerView)
             {
@@ -349,6 +398,7 @@ namespace UserInterface.Presenters
                     Configuration.Settings.Save();
                     MainPresenter.UpdateMRUDisplay();
                     MainPresenter.ShowMessage(string.Format("Successfully saved to {0}", newFileName), Simulation.MessageType.Information);
+                    CreateWatcher();
                     return true;
                 }
                 catch (Exception err)
@@ -363,9 +413,19 @@ namespace UserInterface.Presenters
         /// <summary>Do the actual write to the file</summary>
         /// <param name="fileName">Path to which the file will be saved.</param>
         public void WriteSimulation(string fileName)
-        {
-            ApsimXFile.Write(fileName);
-            CommandHistory.Save();
+        {  
+            if (watcher != null) 
+                watcher.EnableRaisingEvents = false;
+            try
+            {
+                ApsimXFile.Write(fileName);
+                CommandHistory.Save();
+            }
+            finally
+            {
+                if (watcher != null)
+                    watcher.EnableRaisingEvents = true;
+            }
         }
 
         /// <summary>Select a node in the view.</summary>
@@ -413,7 +473,7 @@ namespace UserInterface.Presenters
             this.HideRightHandPanel();
 
             // Get a complete list of all models in this file.
-            List<IModel> allModels = this.ApsimXFile.FindAllDescendants().Where(m => !m.IsHidden).ToList();
+            List<IModel> allModels = this.ApsimXFile.Node.FindChildren<IModel>(recurse: true).Where(m => !m.IsHidden).ToList();
             allModels.Insert(0, ApsimXFile);
 
             /* If the current node path is '.Simulations' (the root node) then
@@ -512,6 +572,15 @@ namespace UserInterface.Presenters
             {
                 MoveModelUpDownCommand command = new MoveModelUpDownCommand(model, true);
                 CommandHistory.Add(command, true);
+
+                // When a Series model is moved up or down it can change the way it is displayed
+                // in the right hand panel, so we need to refresh that display.
+                // Do any other Models require this?
+                if (model is Series)
+                {
+                    this.HideRightHandPanel();
+                    this.ShowRightHandPanel();
+                }
             }
             catch (Exception err)
             {
@@ -527,6 +596,11 @@ namespace UserInterface.Presenters
             {
                 MoveModelUpDownCommand command = new MoveModelUpDownCommand(model, false);
                 CommandHistory.Add(command, true);
+                if (model is Series)
+                {
+                    this.HideRightHandPanel();
+                    this.ShowRightHandPanel();
+                }
             }
             catch (Exception err)
             {
@@ -601,11 +675,13 @@ namespace UserInterface.Presenters
 
                     if (ok)
                     {
-                        if (contextMenuAttr.MenuName.CompareTo("Playlist") != 0)
+                        if (contextMenuAttr.MenuName != "Add to Playlist")
                         {
                             MenuDescriptionArgs desc = new MenuDescriptionArgs();
                             desc.Name = contextMenuAttr.MenuName;
-                            desc.ResourceNameForImage = "ApsimNG.Resources.MenuImages." + desc.Name + ".png";
+                            (bool, string) icon = CheckIfIconExists(desc.Name.Replace(".", ""));
+                            if (icon.Item1 == true)
+                                desc.ResourceNameForImage = icon.Item2;
                             desc.ShortcutKey = contextMenuAttr.ShortcutKey;
                             desc.ShowCheckbox = contextMenuAttr.IsToggle;
                             desc.FollowsSeparator = contextMenuAttr.FollowsSeparator;
@@ -639,13 +715,13 @@ namespace UserInterface.Presenters
                         }
                         else
                         {
-                            IEnumerable<Playlist> playlists = ApsimXFile.FindAllDescendants<Playlist>();
+                            IEnumerable<Playlist> playlists = ApsimXFile.Node.FindChildren<Playlist>(recurse: true);
                             bool firstTimeOnly = true;
                             foreach (Playlist list in playlists)
                             {
                                 MenuDescriptionArgs desc = new MenuDescriptionArgs();
                                 desc.Name = " Add to " + list.Name;
-                                desc.ResourceNameForImage = "ApsimNG.Resources.MenuImages.Playlist.png";
+                                desc.ResourceNameForImage = "ApsimNG.Resources.MenuImages.Add to Playlist.png";
                                 desc.ShortcutKey = null;
                                 desc.ShowCheckbox = false;
                                 desc.FollowsSeparator = firstTimeOnly;
@@ -691,7 +767,7 @@ namespace UserInterface.Presenters
 
                 try
                 {
-                    var runner = new Runner(model);
+                    var runner = new Runner([model]);
                     await Task.Run(() => Models.Core.Run.GenerateApsimXFiles.Generate(runner, 1, path, p => MainPresenter.ShowProgress(p, false), true));
                     MainPresenter.ShowMessage("Successfully generated .apsimx files under " + path + ".", Simulation.MessageType.Information);
                     return true;
@@ -735,19 +811,13 @@ namespace UserInterface.Presenters
                 {
                     ViewNameAttribute viewName = ReflectionUtilities.GetAttribute(model.GetType(), typeof(ViewNameAttribute), false) as ViewNameAttribute;
                     PresenterNameAttribute presenterName = ReflectionUtilities.GetAttribute(model.GetType(), typeof(PresenterNameAttribute), false) as PresenterNameAttribute;
-                    DescriptionAttribute descriptionName = ReflectionUtilities.GetAttribute(model.GetType(), typeof(DescriptionAttribute), false) as DescriptionAttribute;
 
-                    if (descriptionName != null && model.GetType().Namespace.Contains("CLEM"))
+                    if (model.GetType().Namespace.Contains("CLEM"))
                     {
                         viewName = new ViewNameAttribute("UserInterface.Views.ModelDetailsWrapperView");
                         presenterName = new PresenterNameAttribute("UserInterface.Presenters.ModelDetailsWrapperPresenter");
                     }
-
-                    // if a clem model ignore the newly added description box that is handled by CLEM wrapper
-                    if (!model.GetType().Namespace.Contains("CLEM"))
-                    {
-                        ShowDescriptionInRightHandPanel(descriptionName?.ToString());
-                    }
+                    
                     if (viewName != null && viewName.ToString().Contains(".glade"))
                         ShowInRightHandPanel(model,
                                              newView: new ViewBase(view as ViewBase, viewName.ToString()),
@@ -758,6 +828,7 @@ namespace UserInterface.Presenters
                     else
                     {
                         var view = new MarkdownView(this.view as ViewBase);
+                        view.Refresh();
                         var presenter = new DocumentationPresenter();
                         ShowInRightHandPanel(model, view, presenter);
                     }
@@ -785,15 +856,6 @@ namespace UserInterface.Presenters
             ShowInRightHandPanel(model,
                                  newView: new ViewBase(view as ViewBase, gladeResourceName),
                                  presenter: presenter);
-        }
-
-        /// <summary>
-        /// Show a description in the right hand view.
-        /// </summary>
-        /// <param name="description">The description to show (Markdown).</param>
-        public void ShowDescriptionInRightHandPanel(string description)
-        {
-            view.AddDescriptionToRightHandView(description);
         }
 
         /// <summary>Show a view in the right hand panel.</summary>
@@ -866,7 +928,7 @@ namespace UserInterface.Presenters
             Model model = this.ApsimXFile.Node.Get(this.CurrentNodePath, LocatorFlags.ModelsOnly) as Model;
             if (model != null)
             {
-                Utility.WeatherDownloadDialog dlg = new Utility.WeatherDownloadDialog();
+                WeatherDownloadDialog dlg = new WeatherDownloadDialog();
                 IModel currentNode = ApsimXFile.Node.Get(CurrentNodePath, LocatorFlags.ModelsOnly) as IModel;
                 dlg.ShowFor(model, (view as ExplorerView), currentNode, this);
             }
@@ -916,19 +978,22 @@ namespace UserInterface.Presenters
         /// <param name="e">Node arguments</param>
         private void OnNodeSelected(object sender, NodeSelectedArgs e)
         {
-            try
+            if (!reloadingFile)
             {
-                this.HideRightHandPanel();
-                this.ShowRightHandPanel();
-            }
-            catch (Exception err)
-            {
-                MainPresenter.ShowError(err);
-            }
+                try
+                {
+                    this.HideRightHandPanel();
+                    this.ShowRightHandPanel();
+                }
+                catch (Exception err)
+                {
+                    MainPresenter.ShowError(err);
+                }
 
-            // If an exception is thrown while loding the view, this
-            // shouldn't interfere with the context menu.
-            this.PopulateContextMenu(e.NewNodePath);
+                // If an exception is thrown while loding the view, this
+                // shouldn't interfere with the context menu.
+                this.PopulateContextMenu(e.NewNodePath);
+            }
         }
 
         /// <summary>A node has begun to be dragged.</summary>
@@ -1014,7 +1079,7 @@ namespace UserInterface.Presenters
                         if (model != null && model.GetType().Name != "Simulations" && e.NewName != string.Empty)
                         {
                             this.ApsimXFile.Node.ClearEntry(model.FullPath);
-                            RenameModelCommand cmd = new RenameModelCommand(model, e.NewName);
+                            RenameModelCommand cmd = new RenameModelCommand(model.Node, e.NewName);
                             CommandHistory.Add(cmd);
                             e.CancelEdit = model.Name != e.NewName;
                         }
@@ -1080,10 +1145,6 @@ namespace UserInterface.Presenters
             }
         }
 
-        #endregion
-
-        #region Privates
-
         /// <summary>
         /// A helper function for creating a node description object for the specified model.
         /// </summary>
@@ -1105,7 +1166,6 @@ namespace UserInterface.Presenters
                 if (!child.IsHidden)
                     description.Children.Add(GetNodeDescription(child));
             description.Strikethrough = !model.Enabled;
-            description.Checked = false; // Set this to true to show a tick next to this item.
             description.Colour = System.Drawing.Color.Empty;
 
 
@@ -1164,23 +1224,125 @@ namespace UserInterface.Presenters
         /// <returns></returns>
         public static (bool, string) CheckIfIconExists(string iconName)
         {
+            string[] locations = new[]
+            {
+                "ApsimNG.Resources.MenuImages",
+                "ApsimNG.Resources.TreeViewImages"
+            };
             string[] extensions = new[]
             {
                 ".svg",
                 ".png"
             };
-            foreach (string extension in extensions)
+            foreach (string location in locations)
             {
-                string resourceName = GetResourceName(iconName, extension);
-                if (Assembly.GetExecutingAssembly().GetManifestResourceInfo(resourceName) != null)
-                    return (true, resourceName);
+                foreach (string extension in extensions)
+                {
+                    string resourceName = GetResourceName(location, iconName, extension);
+                    if (Assembly.GetExecutingAssembly().GetManifestResourceInfo(resourceName) != null)
+                        return (true, resourceName);
+                }
             }
+            
             return (false, null);
         }
 
-        private static string GetResourceName(string name, string extension)
+        #endregion
+
+        #region Privates
+
+        private static string GetResourceName(string location, string name, string extension)
         {
-            return $"ApsimNG.Resources.TreeViewImages.{name}{extension}";
+            return $"{location}.{name}{extension}";
+        }
+
+
+        /// <summary>
+        /// Set up a watcher to detect when another application has modified the file
+        /// </summary>
+        private void CreateWatcher()
+        {
+            // If we already have a watcher, clean it up and dispose of it.
+            if (this.watcher != null)
+            {
+                this.watcher.Changed -= OnWatcherSignal;
+                this.watcher.Created -= OnWatcherSignal;
+                this.watcher.Dispose();
+                this.watcher = null;
+            }
+            if (!string.IsNullOrEmpty(ApsimXFile?.FileName))
+            {
+                this.watcher = new FileSystemWatcher(Path.GetDirectoryName(ApsimXFile.FileName), Path.GetFileName(ApsimXFile.FileName));
+                watcher.Changed += OnWatcherSignal;
+                watcher.Created += OnWatcherSignal;
+                watcher.EnableRaisingEvents = true;
+            }
+        }
+
+        /// <summary>
+        /// Received if and when our associated file has been changed by another application.
+        /// There is an oddity here in that some editors (such as Notepad++) save a file in
+        /// several steps, and we get notified each time, but we only want to give the user a single
+        /// dialog, not several. Hence we ignore any notifications that come within 1/10 second of
+        /// the first.
+        /// </summary>
+        /// <param name="sender"></param>
+        /// <param name="e"></param>
+        private void OnWatcherSignal(object sender, FileSystemEventArgs e)
+        {
+            if (DateTime.Now.Subtract(_lastTimeFileWatcherEventRaised).TotalMilliseconds < 100)
+                return;
+            _lastTimeFileWatcherEventRaised = DateTime.Now;
+            Gtk.Application.Invoke(delegate
+            {
+                QuestionResponseEnum response = MainPresenter.AskQuestion($"The file {StringUtilities.PangoString(this.ApsimXFile.FileName)} has been modifed by another application."
+                   + "\n \nClick \"Yes\" to reload the file or \"No\" to continue."
+                   + "\n\nWARNING: Any changes you have made here may be lost!");
+                if (response == QuestionResponseEnum.Yes)
+                    ReloadFile();
+            });
+        }
+
+        /// <summary>
+        /// Reload the simulation file. The "reloadingFile" flag is used to prevents us 
+        /// from trying to update the right-hand panel as the tree is dismantled. 
+        /// </summary>
+        private void ReloadFile()
+        {
+            MainPresenter.ShowWaitCursor(true);
+            reloadingFile = true;
+            try
+            {
+                // Clear simulation messages.
+                MainPresenter.ShowMessage("", Simulation.MessageType.Information, true);
+                var response = FileFormat.ReadFromFileAndReturnConvertState<Simulations>(this.ApsimXFile.FileName, e => MainPresenter.ShowError(e), true);
+                if (response.didConvert)
+                    MainPresenter.ShowMessage($"Simulation has been converted to the latest version: {(response.head.Model as Simulations).Version}", Simulation.MessageType.Information, true);
+                this.ApsimXFile.ClearSimulationReferences();
+                this.ApsimXFile = response.head.Model as Simulations;
+                this.CommandHistory.Clear();
+                this.view.Tree.ContextMenu.Destroy();
+                this.view.Tree.ContextMenu = null;
+                this.mainMenu = new MainMenu(MainPresenter);
+                this.ContextMenu = new ContextMenu(this);
+                this.ApsimXFile.Links.Resolve(ContextMenu);
+                RebuildTree();
+                PopulateMainMenu();
+                SelectNode(ApsimXFile, false);
+                this.PopulateContextMenu(ApsimXFile.FullPath);
+                this.ShowRightHandPanel();
+                MainPresenter.ShowMessage($"File {this.ApsimXFile.FileName} successfully reloaded.", Simulation.MessageType.Information, false);
+            }
+            catch (Exception err)
+            {
+                MainPresenter.ShowError(err);
+                MainPresenter.ShowMessage($"File {this.ApsimXFile.FileName} could not be reloaded.", Simulation.MessageType.Warning, false);
+            }
+            finally
+            {
+                reloadingFile = false;
+                MainPresenter.ShowWaitCursor(false);
+            }
         }
 
         #endregion

@@ -1,20 +1,20 @@
-﻿namespace UnitTests.Report
+﻿using APSIM.Core;
+using APSIM.Shared.Utilities;
+using Models;
+using Models.Core;
+using Models.Core.Run;
+using Models.Storage;
+using NUnit.Framework;
+using System;
+using System.Collections.Generic;
+using System.Data;
+using System.Globalization;
+using System.Linq;
+using UnitTests.Storage;
+using UnitTests.Weather;
+
+namespace UnitTests.Report
 {
-    using APSIM.Core;
-    using APSIM.Shared.Utilities;
-    using Models;
-    using Models.Core;
-    using Models.Core.ApsimFile;
-    using Models.Core.Run;
-    using Models.Storage;
-    using NUnit.Framework;
-    using System;
-    using System.Collections.Generic;
-    using System.Data;
-    using System.Globalization;
-    using System.Linq;
-    using UnitTests.Storage;
-    using UnitTests.Weather;
 
     [TestFixture]
     public class ReportTests
@@ -23,7 +23,7 @@
         private Simulation simulation;
         private Node simulationNode;
         private IClock clock;
-        private Report report;
+        private Models.Report report;
         private MockStorage storage;
         private MockSummary summary;
         private Runner runner;
@@ -50,10 +50,14 @@
                                 StartDate = new DateTime(2017, 1, 1),
                                 EndDate = new DateTime(2017, 1, 10)
                             },
-                            new Report()
+                            new Models.Report()
                             {
                                 VariableNames = new string[] { },
                                 EventNames = new string[] { "[Clock].EndOfDay" },
+                            },
+                            new Models.Soils.Physical()
+                            {
+                                Thickness = [ 100, 100, 200 ]
                             }
                         }
                     }
@@ -61,11 +65,11 @@
             };
             head = Node.Create(simulations);
             simulation = simulations.Children[0] as Simulation;
-            runner = new Runner(simulation);
+            runner = new Runner([simulation]);
             storage = simulation.Children[0] as MockStorage;
             summary = simulation.Children[1] as MockSummary;
             clock = simulation.Children[2] as Clock;
-            report = simulation.Children[3] as Report;
+            report = simulation.Children[3] as Models.Report;
 
             simulationNode = head.Walk().First(n => n.Model is Simulation);
         }
@@ -81,7 +85,7 @@
                 "[Clock].Today.DayOfYear as n",
                 "2 * n as 2n"
             };
-            Runner runner = new Runner(simulations);
+            Runner runner = new Runner([simulations]);
             List<Exception> errors = runner.Run();
             if (errors != null && errors.Count > 0)
                 throw errors[0];
@@ -101,10 +105,39 @@
             {
                 "n + 1 as n"
             };
-            Runner runner = new Runner(simulations);
+            Runner runner = new Runner([simulations]);
             List<Exception> errors = runner.Run();
             Assert.That(errors.Count == 1);
             Assert.That(errors[0].InnerException.Message, Does.Contain("Infinite recursion"));
+        }
+
+        /// <summary>
+        /// Ensure that we don't read values from other reports in scope of us.
+        /// </summary>
+        [Test]
+        public void ReferenceAnotherReportOnlyUsesThisReport()
+        {
+            Models.Report newReport = new()
+            {
+                VariableNames = ["(4) as A"],
+            };
+            simulation.Children.Add(newReport);
+            report.VariableNames =
+            [
+                "A + 1 as B"
+            ];
+            try
+            {
+                Runner runner = new([simulations]);
+                var exceptions = runner.Run();
+                Assert.That(exceptions.Count == 1);
+                Assert.That(exceptions[0].InnerException.Message, Does.Contain("unknown model or property specification A"));
+            }
+            finally
+            {
+                // Get rid of the new report.
+                simulation.Children.Remove(newReport);
+            }
         }
 
         /// <summary>
@@ -144,7 +177,7 @@
 
             var runners = new[]
             {
-                new Runner(sims.Model as Simulations, runType: Runner.RunTypeEnum.MultiThreaded),
+                new Runner([sims.Model as Simulations], runType: Runner.RunTypeEnum.MultiThreaded),
             };
             foreach (Runner runner in runners)
             {
@@ -392,20 +425,40 @@
             Assert.That(values.Last(), Is.EqualTo(1));
         }
 
+        /// <summary>
+        /// This test reproduces a bug where nonstandard yearly aggregations would
+        /// never be in capture window.
+        /// </summary>
+        [Test]
+        public void EnsureNonStandardYearlyAggregationWorks()
+        {
+            clock.StartDate = new(2017, 11, 11);
+            clock.EndDate = new(2018, 11, 10);
+
+            report.VariableNames =
+            [
+                // Parentheses force the report to read it as an expression.
+                "sum of (1) from 11-nov to 10-nov as Days"
+            ];
+            runner.Run();
+            var values = storage.Get<double>("Days");
+            Assert.That(values.Last(), Is.EqualTo(365));
+        }
+
         [Test]
         public void FactorsTableIsWritten()
         {
             // When report gets an oncommencing it should write a _Factors table to storage.
             var sim = new Simulation();
-            sim.Descriptors = new List<SimulationDescription.Descriptor>();
-            sim.Descriptors.Add(new SimulationDescription.Descriptor("Experiment", "exp1"));
-            sim.Descriptors.Add(new SimulationDescription.Descriptor("SimulationName", "sim1"));
-            sim.Descriptors.Add(new SimulationDescription.Descriptor("FolderName", "F"));
-            sim.Descriptors.Add(new SimulationDescription.Descriptor("Zone", "z"));
-            sim.Descriptors.Add(new SimulationDescription.Descriptor("Cultivar", "cult1"));
-            sim.Descriptors.Add(new SimulationDescription.Descriptor("N", "0"));
+            sim.Descriptors = new List<SimulationDescriptor>();
+            sim.Descriptors.Add(new SimulationDescriptor("Experiment", "exp1"));
+            sim.Descriptors.Add(new SimulationDescriptor("SimulationName", "sim1"));
+            sim.Descriptors.Add(new SimulationDescriptor("FolderName", "F"));
+            sim.Descriptors.Add(new SimulationDescriptor("Zone", "z"));
+            sim.Descriptors.Add(new SimulationDescriptor("Cultivar", "cult1"));
+            sim.Descriptors.Add(new SimulationDescriptor("N", "0"));
 
-            var report = new Report()
+            var report = new Models.Report()
             {
                 VariableNames = new string[0],
                 EventNames = new string[0]
@@ -424,16 +477,17 @@
             sim.Prepare();
 
             storage.Writer.WaitForIdle();
-            storage.Reader.Refresh();
+            storage.Refresh();
 
             Assert.That(storage.Reader.GetData("_Factors"), Is.Not.Null);
 
-            DataTable dtExpected = Utilities.CreateTable(new string[]                      { "CheckpointName", "CheckpointID", "SimulationName", "SimulationID", "ExperimentName", "FolderName", "FactorName", "FactorValue" },
+            DataTable dtExpected = Utilities.CreateTable(new string[] { "CheckpointName", "CheckpointID", "SimulationName", "SimulationID", "ExperimentName", "FolderName", "FactorName", "FactorValue" },
                                                     new List<object[]> { new object[] {        "Current",             1,        "",          1,          "exp1",          "F",         "Cultivar",      "cult1"   },
                                                                          new object[] {        "Current",             1,        "",          1,          "exp1",          "F",             "N",            0      } });
             DataTable dtActual = storage.Reader.GetData("_Factors");
 
             Assert.That(dtExpected.IsSame(dtActual), Is.True);
+            database.CloseDatabase();
         }
 
         /// <summary>
@@ -451,17 +505,17 @@
 
             // This simulation needs a weather node, but using a legit
             // met component will just slow down the test.
-            IModel sim = file.FindInScope<Simulation>();
+            IModel sim = file.Node.Find<Simulation>();
             Model weather = new MockWeather();
             sim.Children.Add(weather);
             weather.Parent = sim;
 
             // Run the file.
-            var Runner = new Runner(file);
+            var Runner = new Runner([file]);
             Runner.Run();
 
             // Check that the report reported on the correct dates.
-            var storage = file.FindInScope<IDataStore>();
+            var storage = file.Node.Find<IDataStore>();
             List<string> fieldNames = new List<string>() { "doy" };
 
             DataTable data = storage.Reader.GetData("ReportOnFertilisation", fieldNames: fieldNames);
@@ -488,7 +542,7 @@
         {
             Simulations file = Utilities.GetRunnableSim();
 
-            Report report = file.FindInScope<Report>();
+            Models.Report report = file.Node.Find<Models.Report>();
             report.Name = "Report"; // Just to make sure
             report.VariableNames = new string[] { "[Clock].Today.DayOfYear as doy" };
             report.EventNames = new string[]
@@ -498,17 +552,17 @@
                 "//[Clock].EndOfWeek // entire line should be ignored"
             };
 
-            IClock clock = file.FindInScope<Clock>();
+            IClock clock = file.Node.Find<Clock>();
             clock.StartDate = new DateTime(2017, 1, 1);
             clock.EndDate = new DateTime(2017, 3, 1);
 
-            Runner runner = new Runner(file);
+            Runner runner = new Runner([file]);
             List<Exception> errors = runner.Run();
             if (errors != null && errors.Count > 0)
                 throw errors[0];
 
             List<string> fieldNames = new List<string>() { "doy" };
-            IDataStore storage = file.FindInScope<IDataStore>();
+            IDataStore storage = file.Node.Find<IDataStore>();
             DataTable data = storage.Reader.GetData("Report", fieldNames: fieldNames);
             double[] actual = DataTableUtilities.GetColumnAsDoubles(data, "doy", CultureInfo.InvariantCulture);
             double[] expected = new double[] { 1, 8, 15, 22, 29, 36, 43, 50, 57 };
@@ -555,7 +609,7 @@
             Assert.That(errors, Is.Not.Null);
             Assert.That(errors.Count, Is.EqualTo(0));
             datastore.Writer.Stop();
-            datastore.Reader.Refresh();
+            datastore.Refresh();
 
             var data = datastore.Reader.GetData("Report");
             var columnNames = DataTableUtilities.GetColumnNames(data);
@@ -588,7 +642,7 @@
             Assert.That(errors, Is.Not.Null);
             Assert.That(errors.Count, Is.EqualTo(0));
             datastore.Writer.Stop();
-            datastore.Reader.Refresh();
+            datastore.Refresh();
 
             var data = datastore.Reader.GetData("Report");
             var columnNames = DataTableUtilities.GetColumnNames(data);
@@ -620,7 +674,7 @@
             Assert.That(errors, Is.Not.Null);
             Assert.That(errors.Count, Is.EqualTo(0));
             datastore.Writer.Stop();
-            datastore.Reader.Refresh();
+            datastore.Refresh();
 
             var data = datastore.Reader.GetData("Report");
             var columnNames = DataTableUtilities.GetColumnNames(data);
@@ -647,7 +701,7 @@
         {
             Simulations sims = Utilities.GetRunnableSim();
 
-            IModel paddock = sims.FindInScope<Zone>();
+            IModel paddock = sims.Node.Find<Zone>();
             Manager script = new Manager();
             script.Name = "Manager";
             script.Code = @"using System;
@@ -672,20 +726,20 @@ namespace Models
 
             paddock.Children.Add(script);
             script.Parent = paddock;
-            Report report = sims.FindInScope<Report>();
+            Models.Report report = sims.Node.Find<Models.Report>();
             report.VariableNames = new string[]
             {
                 "[Manager].Script.Value as x"
             };
 
             var simulations = Node.Create(sims);
-            Runner runner = new Runner(simulations.Model as Simulations);
+            Runner runner = new Runner([simulations.Model as Simulations]);
             List<Exception> errors = runner.Run();
             if (errors != null && errors.Count > 0)
                 throw new Exception("Errors while running sims", errors[0]);
 
             List<string> fieldNames = new List<string>() { "x" };
-            IDataStore storage = sims.FindInScope<IDataStore>();
+            IDataStore storage = sims.Node.Find<IDataStore>();
             DataTable data = storage.Reader.GetData("Report", fieldNames: fieldNames);
             string[] actual = DataTableUtilities.GetColumnAsStrings(data, "x", CultureInfo.InvariantCulture);
 
@@ -704,10 +758,10 @@ namespace Models
             report.GroupByVariableName = "[Mock].A";
 
             var model = new MockModelValuesChangeDaily
-                (aDailyValues: new double[] { 1, 1, 1, 2, 2, 2, 3, 3, 3,  3 },
+                (aDailyValues: new double[] { 1, 1, 1, 2, 2, 2, 3, 3, 3, 3 },
                  bDailyValues: new double[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 })
             {
-                 Name = "Mock"
+                Name = "Mock"
             };
 
             simulationNode.AddChild(model);
@@ -804,8 +858,128 @@ namespace Models
             Utilities.ResolveLinks(simulation);
             Utilities.CallEventAll(simulation, "SubscribeToEvents");
 
-            var summary = simulation.FindDescendant<MockSummary>();
+            var summary = simulation.Node.FindChild<MockSummary>(recurse: true);
             Assert.That(summary.messages.First(), Is.EqualTo("WARNING: Report on StartOfFirstDay instead of StartOfSimulation. At StartOfSimulation, models may not be fully initialised."));
+        }
+
+        /// <summary>
+        /// Ensure a MM array specification (e.g. soil.water[300mm]) works.
+        /// </summary>
+        [Test]
+        public void TestArraySpecificationAsMM()
+        {
+            var model = new MockModel() { Z = new double[] { 1, 2, 3, 4, 5 } };
+            simulationNode.AddChild(model);
+
+            report.VariableNames = ["[MockModel].Z[300mm]"];
+
+            List<Exception> errors = runner.Run();
+            Assert.That(errors, Is.Not.Null);
+            Assert.That(errors.Count, Is.EqualTo(0));
+
+            Assert.That(storage.Get<double>("MockModel.Z(300mm)"), Is.EqualTo(
+                        new double[] { 3, 3, 3, 3, 3, 3, 3, 3, 3, 3 }));
+        }
+
+        /// <summary>
+        /// Ensure a MM array specification works with a layer (e.g. soil.water[250mm:350mm]).
+        /// </summary>
+        [Test]
+        public void TestArraySpecificationAsMMRangeWithinLayer()
+        {
+
+            MockModel model = new()
+            {
+                // mass        depths      conc
+                Z = [ 10,        // 0-100       0.1
+                      20,        // 100-200     0.2
+                      30 ]       // 200-400     0.15
+            };
+            simulationNode.AddChild(model);
+
+            report.VariableNames = ["[MockModel].Z[250mm:350mm]"];
+
+            List<Exception> errors = runner.Run();
+            Assert.That(errors, Is.Not.Null);
+            Assert.That(errors.Count, Is.EqualTo(0));
+
+            Assert.That(storage.Get<double>("MockModel.Z(250mm:350mm)"), Is.EqualTo(
+                        new double[] { 15, 15, 15, 15, 15, 15, 15, 15, 15, 15 }));   // 100 * 0.15
+        }
+
+        /// <summary>
+        /// Ensure a MM array specification works between layers (e.g. soil.water[250mm:350mm]).
+        /// </summary>
+        [Test]
+        public void TestArraySpecificationAsMMRangeBetweenLayers()
+        {
+            MockModel model = new()
+            {
+                // mass        depths      conc
+                Z = [ 10,        // 0-100       0.1
+                      20,        // 100-200     0.2
+                      30 ]       // 200-400     0.15
+            };
+            simulationNode.AddChild(model);
+
+            report.VariableNames = ["[MockModel].Z[150mm:300mm]"];
+
+            List<Exception> errors = runner.Run();
+            Assert.That(errors, Is.Not.Null);
+            Assert.That(errors.Count, Is.EqualTo(0));
+
+            Assert.That(storage.Get<double>("MockModel.Z(150mm:300mm)"), Is.EqualTo(
+                        new double[] { 25, 25, 25, 25, 25, 25, 25, 25, 25, 25 }));  // 50 * 0.2 + 100 * 0.15
+        }
+
+        /// <summary>
+        /// Ensure a MM array specification works between layers (e.g. soil.water[250mm:350mm]).
+        /// </summary>
+        [Test]
+        public void TestMultipleArraySpecifications()
+        {
+            MockModel model = new()
+            {
+                // mass        depths      conc
+                Z = [ 10,        // 0-100       0.1
+                      20,        // 100-200     0.2
+                      30 ]       // 200-400     0.15
+            };
+            simulationNode.AddChild(model);
+
+            report.VariableNames = ["[MockModel].Z[100mm:150mm]+[MockModel].Z[150mm:200mm]"];
+
+            List<Exception> errors = runner.Run();
+            Assert.That(errors, Is.Not.Null);
+            Assert.That(errors.Count, Is.EqualTo(0));
+
+            Assert.That(storage.Get<double>("MockModel.Z(100mm:150mm)+MockModel.Z(150mm:200mm)"), Is.EqualTo(
+                        new double[] { 20, 20, 20, 20, 20, 20, 20, 20, 20, 20 }));  // 50 * 0.2 + 50 * 0.20
+        }
+
+        /// <summary>
+        /// Ensure using a range specified in an expression calculates the right column name.
+        /// </summary>
+        [Test]
+        public void TestExpressionWithArrayRangeSpecifications()
+        {
+            MockModel model = new()
+            {
+                    // mass        depths      conc
+                Z = [ 10,        // 0-100       0.1
+                      20,        // 100-200     0.2
+                      30 ]       // 200-400     0.15
+            };
+            simulationNode.AddChild(model);
+
+            report.VariableNames = ["sum([MockModel].Z[1:2])"];
+
+            List<Exception> errors = runner.Run();
+            Assert.That(errors, Is.Not.Null);
+            Assert.That(errors.Count, Is.EqualTo(0));
+
+            Assert.That(storage.Get<double>("sum(MockModel.Z(1:2))"), Is.EqualTo(
+                        new double[] { 30, 30, 30, 30, 30, 30, 30, 30, 30, 30 }));  // 10+20
         }
     }
 }

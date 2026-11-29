@@ -1,12 +1,12 @@
-﻿using Models.CLEM.Groupings;
+﻿using Models.CLEM.Extras;
+using APSIM.Core;
+using Models.CLEM.Groupings;
 using Models.CLEM.Interfaces;
 using Models.Core;
 using Models.Core.Attributes;
-using Models.PMF.Organs;
 using Newtonsoft.Json;
 using System;
 using System.Collections.Generic;
-using System.ComponentModel.DataAnnotations;
 using System.Linq;
 using System.Xml.Serialization;
 
@@ -14,7 +14,7 @@ namespace Models.CLEM.Resources
 {
     ///<summary>
     /// Store for bank account
-    ///</summary> 
+    ///</summary>
     [Serializable]
     [ViewName("UserInterface.Views.PropertyView")]
     [PresenterName("UserInterface.Presenters.PropertyPresenter")]
@@ -24,7 +24,7 @@ namespace Models.CLEM.Resources
     [HelpUri(@"Content/Features/Resources/Other animals/OtherAnimalType.htm")]
     public class OtherAnimalsType : CLEMResourceTypeBase, IResourceWithTransactionType, IResourceType, IHandlesActivityCompanionModels
     {
-        private List<AnimalPriceGroup> priceGroups = new List<AnimalPriceGroup>();
+        private List<AnimalPriceGroup> priceGroups = [];
         private int nextCohortIndex = 1;
 
         /// <summary>
@@ -37,14 +37,21 @@ namespace Models.CLEM.Resources
         /// Unit type
         /// </summary>
         [Description("Units (nominal)")]
-        public string Units { get; set; }
+        public string Units { get; set; } = "Individuals";
+
+        /// <summary>
+        /// Age when individuals become adults for feeding and breeding rates
+        /// </summary>
+        [Description("Age when adult")]
+        [Units("years, months, days")]
+        public AgeSpecifier AgeWhenAdult { get; set; } = new int[] { 12, 0 };
 
         /// <summary>
         /// Age when individuals die
         /// </summary>
-        [Description("Maximum age before death (months)")]
-        [Required, GreaterThanValue(0.0)]
-        public double MaxAge { get; set; }
+        [Description("Maximum age before death")]
+        [Units("years, months, days")]
+        public AgeSpecifier MaxAge { get; set; } = new int[] { 20, 0 };
 
         /// <summary>
         /// Current cohorts of this Other Animal Type.
@@ -70,11 +77,11 @@ namespace Models.CLEM.Resources
         private void OnCLEMInitialiseResource(object sender, EventArgs e)
         {
             // locate age to weight relationship
-            AgeWeightRelationship = this.FindAllChildren<Relationship>().FirstOrDefault(a => a.Identifier == "Age to weight");
+            AgeWeightRelationship = Structure.FindChildren<Relationship>().FirstOrDefault(a => a.Identifier == "Age to weight");
 
-            PriceList = this.FindAllChildren<AnimalPricing>().FirstOrDefault();
+            PriceList = Structure.FindChildren<AnimalPricing>().FirstOrDefault();
             // Components are not permanently modifed during simulation so no need for clone: PriceList = Apsim.Clone(this.FindAllChildren<AnimalPricing>().FirstOrDefault()) as AnimalPricing;
-            priceGroups = PriceList.FindAllChildren<AnimalPriceGroup>().Cast<AnimalPriceGroup>().ToList();
+            priceGroups = [.. Structure.FindChildren<AnimalPriceGroup>().Cast<AnimalPriceGroup>()];
 
             Initialise();
         }
@@ -118,7 +125,7 @@ namespace Models.CLEM.Resources
 
             if (includeTakeFilters && filteredCohorts.Any())
             {
-                ApplyTakeFilters(filteredCohorts.Where(a => (applyPreviouslyConsidered ? (a.Considered == false) : true)), filter);
+                ApplyTakeFilters(filteredCohorts.Where(a => (!applyPreviouslyConsidered || (a.Considered == false))), filter, Structure);
             }
 
             foreach (var cohort in filteredCohorts)
@@ -131,15 +138,15 @@ namespace Models.CLEM.Resources
             }
         }
 
-        private static void ApplyTakeFilters(IEnumerable<OtherAnimalsTypeCohort> filteredCohorts, OtherAnimalsGroup filter)
+        private static void ApplyTakeFilters(IEnumerable<OtherAnimalsTypeCohort> filteredCohorts, OtherAnimalsGroup filter, IStructure structure)
         {
-            if(!filter.FindAllChildren<TakeFromFiltered>().Any())
+            if(!structure.FindChildren<TakeFromFiltered>(relativeTo: filter).Any())
             {
                 return;
             }
 
             // adjust the numbers based on take and skip filters
-            IEnumerable<TakeFromFiltered> takeFilters = filter.FindAllChildren<TakeFromFiltered>();
+            IEnumerable<TakeFromFiltered> takeFilters = structure.FindChildren<TakeFromFiltered>(relativeTo: filter);
             foreach (var takeFilter in takeFilters)
             {
                 int totalNumber = filteredCohorts.Sum(a => a.AdjustedNumber);
@@ -225,14 +232,14 @@ namespace Models.CLEM.Resources
         /// </summary>
         public void Initialise()
         {
-            Cohorts = new List<OtherAnimalsTypeCohort>();
+            Cohorts = [];
             foreach (var child in this.Children)
             {
                 if (child is OtherAnimalsTypeCohort cohort)
                 {
                     cohort.SaleFlag = HerdChangeReason.InitialHerd;
                     cohort.AdjustedNumber = cohort.Number;
-                    Add(child, null, null, "Initial numbers");
+                    AddToResource(child, null, null, "Initial numbers");
                 }
             }
         }
@@ -251,7 +258,7 @@ namespace Models.CLEM.Resources
         /// <summary>
         /// Total value of resource
         /// </summary>
-        public double? Value
+        public new double? Value
         {
             get
             {
@@ -263,16 +270,14 @@ namespace Models.CLEM.Resources
         /// <inheritdoc/>
         public LabelsForCompanionModels DefineCompanionModelLabels(string type)
         {
-            switch (type)
+            return type switch
             {
-                case "Relationship":
-                    return new LabelsForCompanionModels(
-                        identifiers: new List<string>() { "Age to weight" },
-                        measures: new List<string>()
-                        );
-                default:
-                    return new LabelsForCompanionModels();
-            }
+                "Relationship" => new LabelsForCompanionModels(
+                                        identifiers: ["Age to weight"],
+                                        measures: []
+                                        ),
+                _ => new LabelsForCompanionModels(),
+            };
         }
 
         /// <summary>
@@ -305,14 +310,13 @@ namespace Models.CLEM.Resources
                     // no price match found.
                     string warningString = warningMessage;
                     if (warningString == "")
-                        warningString = $"No [{purchaseStyle}] price entry was found for [r={cohort.Name}] meeting the required criteria [f=age: {cohort.Age}] [f=sex: {cohort.Sex}] [f=weight: {cohort.Weight:##0}]";
+                        warningString = $"No [{purchaseStyle}] price entry was found for [r={cohort.Name}] meeting the required criteria [f=age: {cohort.AgeDetails.InDays} days] [f=sex: {cohort.Sex}] [f=weight: {cohort.Weight:##0}]";
                     Warnings.CheckAndWrite(warningString, Summary, this, MessageType.Warning);
                 }
                 return animalPrice;
             }
             return null;
         }
-
 
         #region Transactions
 
@@ -329,12 +333,12 @@ namespace Models.CLEM.Resources
         /// <param name="activity">Name of activity adding resource</param>
         /// <param name="relatesToResource"></param>
         /// <param name="category"></param>
-        public new void Add(object addIndividuals, CLEMModel activity, string relatesToResource, string category)
+        public new void AddToResource(object addIndividuals, CLEMModel activity, string relatesToResource, string category)
         {
             if (addIndividuals is OtherAnimalsTypeCohort cohortDetails && cohortDetails.Number > 0)
             {
                 OtherAnimalsTypeCohort cohortToAdd = null;
-                OtherAnimalsTypeCohort cohortexists = Cohorts.Where(a => a.Age == cohortDetails.Age && a.Sex == cohortDetails.Sex).FirstOrDefault();
+                OtherAnimalsTypeCohort cohortexists = Cohorts.Where(a => a.AgeDetails.InDays == cohortDetails.AgeDetails.InDays && a.Sex == cohortDetails.Sex).FirstOrDefault();
 
                 if (cohortexists == null)
                 {
@@ -349,8 +353,8 @@ namespace Models.CLEM.Resources
                 {
                     cohortexists.Number += cohortDetails.Number;
                 }
-                (Parent as OtherAnimals).LastCohortChanged = (cohortexists != null)?cohortexists:cohortToAdd;
-                ReportTransaction(TransactionType.Gain, cohortToAdd.Number, activity, relatesToResource, category, this, ((cohortexists != null) ? cohortexists : cohortToAdd));
+                (Parent as OtherAnimals).LastCohortChanged = cohortexists ?? cohortToAdd;
+                ReportTransaction(TransactionType.Gain, cohortToAdd.Number, activity, relatesToResource, category, this);
             }
         }
 
@@ -364,18 +368,14 @@ namespace Models.CLEM.Resources
         {
             if (removeIndividuals is OtherAnimalsTypeCohort cohortDetails && cohortDetails.Number > 0)
             {
-                OtherAnimalsTypeCohort cohortexists = Cohorts.Where(a => a.Age == cohortDetails.Age && a.Sex == cohortDetails.Sex).FirstOrDefault();
-
-                if (cohortexists == null)
-                {
-                    // tried to remove individuals that do not exist
-                    throw new Exception($"Tried to remove individuals from [r={this.Name}] that do not exist [Sex: {cohortDetails.Sex}, Age: {cohortDetails.Age}]");
-                }
+                // tried to remove individuals that do not exist
+                OtherAnimalsTypeCohort cohortexists = Cohorts.Where(a => a.AgeDetails.InDays == cohortDetails.AgeDetails.InDays && a.Sex == cohortDetails.Sex).FirstOrDefault() ?? 
+                    throw new Exception($"Tried to remove individuals from [r={this.Name}] that do not exist [Sex: {cohortDetails.Sex}, Age: {cohortDetails.AgeDetails.InDays} days]");
 
                 cohortexists.Number = Math.Max(0, cohortexists.Number - cohortDetails.AdjustedNumber);
 
                 (Parent as OtherAnimals).LastCohortChanged = cohortexists;
-                ReportTransaction(TransactionType.Loss, cohortDetails.AdjustedNumber, activity, "", reason, this, cohortexists);
+                ReportTransaction(TransactionType.Loss, cohortDetails.AdjustedNumber, activity, "", reason, this);
             }
         }
 

@@ -1,4 +1,5 @@
 ﻿using System;
+using APSIM.Core;
 using APSIM.Numerics;
 using APSIM.Shared.Utilities;
 using Models.Core;
@@ -12,10 +13,10 @@ namespace Models.Soils.NutrientPatching
     /// mineral N pools, or losses from the system.
     /// </summary>
     [Serializable]
-    [ViewName("ApsimNG.Resources.Glade.ProfileView.glade")]
-    [PresenterName("UserInterface.Presenters.ProfilePresenter")]
+    [ViewName("UserInterface.Views.QuadView")]
+    [PresenterName("UserInterface.Presenters.QuadPresenter")]
     [ValidParent(ParentType = typeof(Soil))]
-    public class SolutePatch : Solute
+    public class SolutePatch : Solute, IStructureDependency
     {
         private Soil soil;
         private NutrientPatchManager patchManager;
@@ -59,7 +60,7 @@ namespace Models.Soils.NutrientPatching
         /// </summary>
         public override void Reset()
         {
-            var solute = Soil.FindChild<Solute>(Name);
+            var solute = Structure.FindChild<Solute>(Name, relativeTo: Soil);
             if (solute == null)
                 throw new Exception($"Cannot find solute {Name}");
             double[] initialkgha = solute.InitialValues;
@@ -91,7 +92,7 @@ namespace Models.Soils.NutrientPatching
             get
             {
                 if (soil == null)
-                    soil = FindInScope<Soil>();
+                    soil = Structure.Find<Soil>();
                 return soil;
             }
         }
@@ -102,7 +103,7 @@ namespace Models.Soils.NutrientPatching
             get
             {
                 if (patchManager == null)
-                    patchManager = FindInScope<NutrientPatchManager>();
+                    patchManager = Structure.Find<NutrientPatchManager>();
                 return patchManager;
             }
         }

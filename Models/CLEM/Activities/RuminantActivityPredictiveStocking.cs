@@ -1,6 +1,7 @@
 ﻿using Models.Core;
 using Models.CLEM.Resources;
 using Models.CLEM.Interfaces;
+using Models.CLEM.Extras;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
@@ -9,13 +10,12 @@ using Models.CLEM.Groupings;
 using Models.Core.Attributes;
 using System.IO;
 using Newtonsoft.Json;
-using APSIM.Shared.Utilities;
 using APSIM.Numerics;
 
 namespace Models.CLEM.Activities
 {
     /// <summary>Ruminant predictive stocking activity</summary>
-    /// <summary>This activity ensures the total herd size is acceptible to graze the dry season pasture</summary>
+    /// <summary>This activity ensures the total herd size is acceptable to graze the dry season pasture</summary>
     /// <summary>It is designed to consider individuals already marked for sale and add additional individuals before transport and sale.</summary>
     /// <summary>It will check all paddocks that the specified herd are grazing</summary>
     [Serializable]
@@ -30,17 +30,18 @@ namespace Models.CLEM.Activities
     [Version(1, 0, 1, "")]
     [Version(1, 0, 2, "Updated assessment calculations and ability to report results")]
     [HelpUri(@"Content/Features/Activities/Ruminant/RuminantPredictiveStocking.htm")]
+    [ModelAssociations(associatedModels: [typeof(RuminantParametersGeneral)], associationStyles: [ModelAssociationStyle.DescendentOfRuminantType])]
     public class RuminantActivityPredictiveStocking: CLEMRuminantActivityBase, IHandlesActivityCompanionModels
     {
-        [Link]
-        private IClock clock = null;
+        [Link(IsOptional = true)]
+        private readonly CLEMEvents events = null;
 
         private int numberToSkip = 0;
         private int numberToDo = 0;
         private double amountToSkip = 0;
         private double amountToDo = 0;
         private IEnumerable<Ruminant> uniqueIndividuals;
-        private IEnumerable<RuminantGroup> filterGroups = new List<RuminantGroup>();
+        private IEnumerable<RuminantGroup> filterGroups = [];
         private List<(string paddockName, double number, double AE, double AeShortfall)> paddockShortfalls;
         private IEnumerable<GrazeFoodStoreType> paddocks;
 
@@ -97,27 +98,22 @@ namespace Models.CLEM.Activities
         /// <inheritdoc/>
         public override LabelsForCompanionModels DefineCompanionModelLabels(string type)
         {
-            switch (type)
+            return type switch
             {
-                case "RuminantGroup":
-                    return new LabelsForCompanionModels(
-                        identifiers: new List<string>(),
-                        measures: new List<string>()
-                        );
-                case "ActivityFee":
-                case "LabourRequirement":
-                    return new LabelsForCompanionModels(
-                        identifiers: new List<string>() {
-                        },
-                        measures: new List<string>() {
-                            "fixed",
-                            "per head",
-                            "per AE"
-                        }
-                        );
-                default:
-                    return new LabelsForCompanionModels();
-            }
+                "RuminantGroup" => new LabelsForCompanionModels(
+                                        identifiers: [],
+                                        measures: []
+                                        ),
+                "ActivityFee" or "LabourRequirement" => new LabelsForCompanionModels(
+                                        identifiers: [],
+                                        measures: [
+                                            "fixed",
+                                            "per head",
+                                            "per AE"
+                                        ]
+                                        ),
+                _ => new LabelsForCompanionModels(),
+            };
         }
 
         /// <summary>An event handler to allow us to initialise ourselves.</summary>
@@ -128,10 +124,15 @@ namespace Models.CLEM.Activities
         {
             AeToDestock = 0;
             AeDestocked = 0;
-            this.InitialiseHerd(false, true);
+            InitialiseHerd(false, true);
             filterGroups = GetCompanionModelsByIdentifier<RuminantGroup>(true, false);
-            paddocks = Resources.FindResourceGroup<GrazeFoodStore>()?.FindAllChildren<GrazeFoodStoreType>();
-            paddockShortfalls = new List<(string paddockName, double number, double AE, double AeShortfall)>();
+            var grazeFoodStore = Resources.FindResourceGroup<GrazeFoodStore>();
+            if (grazeFoodStore != null)
+            {
+                paddocks =Structure.FindChildren<GrazeFoodStoreType>(relativeTo: grazeFoodStore);
+            }
+
+            paddockShortfalls = [];
         }
 
         /// <inheritdoc/>
@@ -152,14 +153,18 @@ namespace Models.CLEM.Activities
             amountToDo = 0;
             amountToSkip = 0;
             IEnumerable<Ruminant> herd = GetIndividuals<Ruminant>(GetRuminantHerdSelectionStyle.NotMarkedForSale).Where(a => (a.Location ?? "") != "");
-            uniqueIndividuals = GetUniqueIndividuals<Ruminant>(filterGroups, herd);
+            uniqueIndividuals = GetUniqueIndividuals<Ruminant>(filterGroups, herd, Structure);
             numberToDo = uniqueIndividuals?.Count() ?? 0;
 
             int monthsToAssess = 0;
-            if (clock.Today.Month > (int)LastAssessmentMonth)
-                monthsToAssess = 12 - clock.Today.Month + (int)LastAssessmentMonth;
+            if (events.Clock.Today.Month > (int)LastAssessmentMonth)
+            {
+                monthsToAssess = 12 - events.Clock.Today.Month + (int)LastAssessmentMonth;
+            }
             else
-                monthsToAssess  = (int)LastAssessmentMonth - clock.Today.Month;
+            {
+                monthsToAssess  = (int)LastAssessmentMonth - events.Clock.Today.Month;
+            }
 
             foreach (GrazeFoodStoreType pasture in paddocks)
             {
@@ -169,27 +174,31 @@ namespace Models.CLEM.Activities
                 if (paddockIndividuals.Any())
                 {
                     // total adult equivalents not marked for sale of all breeds on pasture for utilisation
-                    double totalAE = paddockIndividuals.Sum(a => a.AdultEquivalent);
+                    double totalAE = paddockIndividuals.Sum(a => a.Weight.AdultEquivalent);
 
                     double shortfallAE = 0;
                     // Determine total feed requirements for dry season for all ruminants on the pasture
                     // We assume that all ruminant have the BaseAnimalEquivalent to the specified herd
 
-                    double pastureBiomass = pasture.Amount;
+                    double pastureBiomass = pasture.AmountAvailable;
 
                     // Adjust fodder balance for detachment rate (6%/month in NABSA, user defined in CLEM, 3%)
                     // AL found the best estimate for AAsh Barkly example was 2/3 difference between detachment and carryover detachment rate with average 12month pool ranging from 10 to 96% and average 46% of total pasture.
-                    double detachrate = pasture.DetachRate + ((pasture.CarryoverDetachRate - pasture.DetachRate) * 0.66);
+                    double detachRate = pasture.DetachRate + ((pasture.CarryoverDetachRate - pasture.DetachRate) * 0.66);
                     // Assume a consumption rate of 2% of body weight.
-                    double feedRequiredAE = paddockIndividuals.FirstOrDefault().BreedParams.BaseAnimalEquivalent * 0.02 * 30.4; //  2% of AE animal per day
+                    double feedRequiredAE = paddockIndividuals.FirstOrDefault().Parameters.General.BaseAnimalEquivalent * 0.02 * events.Interval; //  2% of AE animal per day
                     for (int i = 0; i < monthsToAssess; i++)
                     {
-                        // only include detachemnt if current biomass is positive, not already overeaten
+                        // only include detachment if current biomass is positive, not already overeaten
                         if (MathUtilities.IsPositive(pastureBiomass))
-                            pastureBiomass *= (1.0 - detachrate);
+                        {
+                            pastureBiomass *= (1.0 - detachRate);
+                        }
 
                         if (i > 0) // not in current month as already consumed by this time.
+                        {
                             pastureBiomass -= (feedRequiredAE * totalAE);
+                        }
                     }
 
                     // Shortfall in Fodder in kg per hectare
@@ -222,20 +231,13 @@ namespace Models.CLEM.Activities
             // provide updated measure for companion models
             foreach (var valueToSupply in valuesForCompanionModels)
             {
-                switch (valueToSupply.Key.unit)
+                valuesForCompanionModels[valueToSupply.Key] = valueToSupply.Key.unit switch
                 {
-                    case "fixed":
-                        valuesForCompanionModels[valueToSupply.Key] = 1;
-                        break;
-                    case "per head":
-                        valuesForCompanionModels[valueToSupply.Key] = numberToDo;
-                        break;
-                    case "per AE":
-                        valuesForCompanionModels[valueToSupply.Key] = amountToDo;
-                        break;
-                    default:
-                        throw new NotImplementedException(UnknownUnitsErrorText(this, valueToSupply.Key));
-                }
+                    "fixed" => 1,
+                    "per head" => numberToDo,
+                    "per AE" => amountToDo,
+                    _ => throw new NotImplementedException(UnknownUnitsErrorText(this, valueToSupply.Key)),
+                };
             }
             return null;
         }
@@ -300,7 +302,7 @@ namespace Models.CLEM.Activities
                         }
                         if (ruminant.SaleFlag != HerdChangeReason.DestockSale)
                         {
-                            amountDone -= ruminant.AdultEquivalent;
+                            amountDone -= ruminant.Weight.AdultEquivalent;
                             ruminant.SaleFlag = HerdChangeReason.DestockSale;
                             number++;
                         }
@@ -323,41 +325,5 @@ namespace Models.CLEM.Activities
         {
             ReportStatus?.Invoke(this, e);
         }
-
-        #region descriptive summary
-
-        /// <inheritdoc/>
-        public override List<(IEnumerable<IModel> models, bool include, string borderClass, string introText, string missingText)> GetChildrenInSummary()
-        {
-            return new List<(IEnumerable<IModel> models, bool include, string borderClass, string introText, string missingText)>
-            {
-                (FindAllChildren<RuminantGroup>(), true, "childgroupfilterborder", "Individuals will be sold in the following order:", "")
-            };
-        }
-
-        /// <inheritdoc/>
-        public override string ModelSummary()
-        {
-            using (StringWriter htmlWriter = new StringWriter())
-            {
-                htmlWriter.Write("\r\n<div class=\"activityentry\">Pasture will be assessed in months defined by a Timer and assessed until ");
-                if ((int)LastAssessmentMonth > 0 & (int)LastAssessmentMonth <= 12)
-                {
-                    htmlWriter.Write("<span class=\"setvalue\">");
-                    htmlWriter.Write(LastAssessmentMonth.ToString());
-                }
-                else
-                    htmlWriter.Write("<span class=\"errorlink\">No month set");
-                htmlWriter.Write("</span></div>");
-
-                htmlWriter.Write("\r\n<div class=\"activityentry\">The herd will be sold to maintain ");
-                htmlWriter.Write($"{CLEMModel.DisplaySummaryValueSnippet(FeedLowLimit, warnZero: true)} kg/ha at the end of this period");
-                htmlWriter.Write("</div>");
-                return htmlWriter.ToString();
-            }
-        }
-
-        #endregion
-
     }
 }

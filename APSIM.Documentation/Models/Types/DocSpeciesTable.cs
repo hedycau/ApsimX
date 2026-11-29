@@ -1,5 +1,5 @@
 using System.Collections.Generic;
-using APSIM.Shared.Documentation;
+using APSIM.Documentation.Tag;
 using Models.Core;
 using Models.AgPasture;
 using System.Data;
@@ -25,7 +25,7 @@ namespace APSIM.Documentation.Models.Types
         public override List<ITag> Document(int none = 0)
         {
             List<ITag> tags = new List<ITag>();
-            IEnumerable<PastureSpecies> models = model.FindAllInScope<PastureSpecies>();
+            IEnumerable<PastureSpecies> models = model.Node.FindAll<PastureSpecies>();
 
             DataTable table = new DataTable();
             table.Columns.Add("Parameter name");
@@ -58,11 +58,11 @@ namespace APSIM.Documentation.Models.Types
                 }
             }
 
-            Paragraph text = new Paragraph("Listed in the table below are the default values for all parameters for all AgPasture species");
+            Paragraph text = new Paragraph("Listed in the table below are the default values for all parameters for all AgPasture species", model);
 
-            Section main = new Section("SpeciesTable", new List<ITag>());
+            Section main = new Section("SpeciesTable", new List<ITag>(), model);
             main.Add(text);
-            main.Add(new Table(table));
+            main.Add(new Table(table, model));
 
             tags.Add(main);
 

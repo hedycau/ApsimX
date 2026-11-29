@@ -1,3 +1,4 @@
+using Models.CLEM.Extras;
 using Models.CLEM.Interfaces;
 using Models.CLEM.Resources;
 using Models.Core;
@@ -26,12 +27,13 @@ namespace Models.CLEM.Reporting
     [Version(1, 0, 2, "Updated to enable ResourceUnitsConverter to be used.")]
     [Version(1, 0, 1, "")]
     [HelpUri(@"Content/Features/Reporting/Ledgers.htm")]
+    [MinimumTimeStepPermitted(TimeStepTypes.Daily)]
     public class ReportResourceLedger : Report, ICLEMUI
     {
+        [Link(IsOptional = true)]
+        private readonly ResourcesHolder resources = null;
         [Link]
-        private ResourcesHolder resources = null;
-        [Link]
-        private ISummary summary = null;
+        private readonly ISummary summary = null;
 
         /// <summary>
         /// Gets or sets report groups for outputting
@@ -47,7 +49,7 @@ namespace Models.CLEM.Reporting
         /// </summary>
         [Description("Style of report")]
         [Category("General", "Resources")]
-        public ReportTransactionStyle ReportStyle { get; set; }
+        public ReportTransactionStyle ReportStyle { get; set; } = ReportTransactionStyle.GainAndLossColumns;
 
         /// <summary>
         /// Report all losses as -ve values
@@ -55,7 +57,7 @@ namespace Models.CLEM.Reporting
         [Summary]
         [Description("Report losses as negative")]
         [Category("General", "Extras")]
-        public bool ReportLossesAsNegative { get; set; }
+        public bool ReportLossesAsNegative { get; set; } = false;
 
         /// <summary>
         /// Include price conversion if available
@@ -63,7 +65,7 @@ namespace Models.CLEM.Reporting
         [Summary]
         [Description("Include resource pricing")]
         [Category("Financial", "Properties")]
-        public bool IncludePrice { get; set; }
+        public bool IncludePrice { get; set; } = false;
 
         /// <summary>
         /// Include financial year
@@ -71,7 +73,7 @@ namespace Models.CLEM.Reporting
         [Summary]
         [Description("Include financial year")]
         [Category("Financial", "Properties")]
-        public bool IncludeFinancialYear { get; set; }
+        public bool IncludeFinancialYear { get; set; } = false;
 
         /// <summary>
         /// Include unit conversion if available
@@ -79,7 +81,7 @@ namespace Models.CLEM.Reporting
         [Summary]
         [Description("Include all unit conversions")]
         [Category("General", "Extras")]
-        public bool IncludeConversions { get; set; }
+        public bool IncludeConversions { get; set; } = false;
 
         /// <summary>
         /// Transaction category levels to include
@@ -106,16 +108,14 @@ namespace Models.CLEM.Reporting
         [Core.Display(Type = DisplayType.MultiLineText)]
         public string[] CustomVariableNames { get; set; }
 
-
         /// <summary>
         /// Include herd ledger property: Age
         /// </summary>
         [Summary]
         [Description("Style of reporting animal age")]
         [Category("Ruminant", "Report properties")]
-        [System.ComponentModel.DefaultValueAttribute(ReportAgeType.Months)]
         [Core.Display(VisibleCallback = "RuminantPropertiesVisible")]
-        public ReportAgeType ReportRuminantAge { get; set; }
+        public ReportAgeType ReportRuminantAge { get; set; } = ReportAgeType.Days;
 
         /// <summary>
         /// Include herd ledger property: adult equivalents
@@ -123,9 +123,8 @@ namespace Models.CLEM.Reporting
         [Summary]
         [Description("Include Adult Equivalent")]
         [Category("Ruminant", "Report properties")]
-        [System.ComponentModel.DefaultValueAttribute(false)]
         [Core.Display(VisibleCallback = "RuminantPropertiesVisible")]
-        public bool IncludeRuminantAE { get; set; }
+        public bool IncludeRuminantAE { get; set; } = false;
 
         /// <summary>
         /// Include herd ledger property: Breed
@@ -133,9 +132,8 @@ namespace Models.CLEM.Reporting
         [Summary]
         [Description("Include Ruminant.Breed")]
         [Category("Ruminant", "Report properties")]
-        [System.ComponentModel.DefaultValueAttribute(false)]
         [Core.Display(VisibleCallback = "RuminantPropertiesVisible")]
-        public bool IncludeRuminantBreed { get; set; }
+        public bool IncludeRuminantBreed { get; set; } = false;
 
         /// <summary>
         /// Include herd ledger property: category
@@ -143,9 +141,8 @@ namespace Models.CLEM.Reporting
         [Summary]
         [Description("Include category (sale flag)")]
         [Category("Ruminant", "Report properties")]
-        [System.ComponentModel.DefaultValueAttribute(true)]
         [Core.Display(VisibleCallback = "RuminantPropertiesVisible")]
-        public bool IncludeRuminantCategory { get; set; }
+        public bool IncludeRuminantCategory { get; set; } = true;
 
         /// <summary>
         /// Include herd ledger property: change direction
@@ -153,9 +150,8 @@ namespace Models.CLEM.Reporting
         [Summary]
         [Description("Include change direction")]
         [Category("Ruminant", "Report properties")]
-        [System.ComponentModel.DefaultValueAttribute(true)]
         [Core.Display(VisibleCallback = "RuminantPropertiesVisible")]
-        public bool IncludeRuminantChangeDirection { get; set; }
+        public bool IncludeRuminantChangeDirection { get; set; } = true;
 
         /// <summary>
         /// Include herd ledger property: class
@@ -163,9 +159,8 @@ namespace Models.CLEM.Reporting
         [Summary]
         [Description("Include Ruminant.Class")]
         [Category("Ruminant", "Report properties")]
-        [System.ComponentModel.DefaultValueAttribute(true)]
         [Core.Display(VisibleCallback = "RuminantPropertiesVisible")]
-        public bool IncludeRuminantClass { get; set; }
+        public bool IncludeRuminantClass { get; set; } = true;
 
         /// <summary>
         /// Include herd ledger property: ID
@@ -173,9 +168,8 @@ namespace Models.CLEM.Reporting
         [Summary]
         [Description("Include Ruminant.ID")]
         [Category("Ruminant", "Report properties")]
-        [System.ComponentModel.DefaultValueAttribute(false)]
         [Core.Display(EnabledCallback = "RuminantPropertiesVisible")]
-        public bool IncludeRuminantID { get; set; }
+        public bool IncludeRuminantID { get; set; } = false;
 
         /// <summary>
         /// Include herd ledger property: Location
@@ -183,9 +177,8 @@ namespace Models.CLEM.Reporting
         [Summary]
         [Description("Include Ruminant.Location")]
         [Category("Ruminant", "Report properties")]
-        [System.ComponentModel.DefaultValueAttribute(false)]
         [Core.Display(EnabledCallback = "RuminantPropertiesVisible")]
-        public bool IncludeRuminantLocation { get; set; }
+        public bool IncludeRuminantLocation { get; set; } = false;
 
         /// <summary>
         /// Include herd ledger property: herdname as relates to
@@ -193,9 +186,8 @@ namespace Models.CLEM.Reporting
         [Summary]
         [Description("Include herd name as RelatesTo")]
         [Category("Ruminant", "Report properties")]
-        [System.ComponentModel.DefaultValueAttribute(false)]
         [Core.Display(VisibleCallback = "RuminantPropertiesVisible")]
-        public bool IncludeRuminantRelatesTo { get; set; }
+        public bool IncludeRuminantRelatesTo { get; set; } = false;
 
         /// <summary>
         /// Include herd ledger property: Sex
@@ -203,9 +195,8 @@ namespace Models.CLEM.Reporting
         [Summary]
         [Description("Include sex of animal")]
         [Category("Ruminant", "Report properties")]
-        [System.ComponentModel.DefaultValueAttribute(true)]
         [Core.Display(VisibleCallback = "RuminantOrOtherAnimalPropertiesVisible")]
-        public bool IncludeRuminantSex { get; set; }
+        public bool IncludeRuminantSex { get; set; } = true;
 
         /// <summary>
         /// Include herd ledger property: weight
@@ -213,9 +204,8 @@ namespace Models.CLEM.Reporting
         [Summary]
         [Description("Include weight of animal")]
         [Category("Ruminant", "Report properties")]
-        [System.ComponentModel.DefaultValueAttribute(false)]
         [Core.Display(VisibleCallback = "RuminantOrOtherAnimalPropertiesVisible")]
-        public bool IncludeRuminantWeight { get; set; }
+        public bool IncludeRuminantWeight { get; set; } = false;
 
         /// <summary>
         /// Include daily growth rate from birth
@@ -225,8 +215,7 @@ namespace Models.CLEM.Reporting
         [Category("Ruminant", "Report properties")]
         [System.ComponentModel.DefaultValueAttribute(false)]
         [Core.Display(VisibleCallback = "RuminantPropertiesVisible")]
-        public bool IncludeRuminantGrowthRate { get; set; }
-
+        public bool IncludeRuminantGrowthRate { get; set; } = false;
 
         /// <inheritdoc/>
         public string SelectedTab { get; set; }
@@ -239,15 +228,17 @@ namespace Models.CLEM.Reporting
         {
             int lossModifier = -1;
             if (ReportLossesAsNegative)
+            {
                 lossModifier = 1;
+            }
 
             // check if running from a CLEM.Market
-            bool market = (FindAncestor<Zone>().GetType() == typeof(Market));
+            bool market = (Structure.FindParent<Zone>(recurse: true).GetType() == typeof(Market));
 
-            List<string> variableNames = new List<string>
-            {
+            List<string> variableNames =
+            [
                 "[Clock].Today as Date"
-            };
+            ];
             if (IncludeFinancialYear)
             {
                 Finance financeStore = resources.FindResourceGroup<Finance>();
@@ -255,7 +246,7 @@ namespace Models.CLEM.Reporting
                     variableNames.Add($"[Resources].{financeStore.Name}.FinancialYear as FY");
             }
 
-            List<string> eventNames = new List<string>();
+            List<string> eventNames = [];
 
             if (ResourceGroupsToReport != null && ResourceGroupsToReport.Trim() != "")
             {
@@ -270,7 +261,7 @@ namespace Models.CLEM.Reporting
                     bool pricingIncluded = false;
                     if (model.GetType() == typeof(RuminantHerd))
                     {
-                        pricingIncluded = model.FindAllDescendants<AnimalPricing>().Where(a => a.Enabled).Count() > 0;
+                        pricingIncluded = Structure.FindChildren<AnimalPricing>(relativeTo: model, recurse: true).Any(a => a.Enabled);
 
                         if (IncludeRuminantID)
                             variableNames.Add($"[Resources].{this.ResourceGroupsToReport}.LastIndividualChanged.ID as uID");
@@ -282,8 +273,8 @@ namespace Models.CLEM.Reporting
                         {
                             case ReportAgeType.None:
                                 break;
-                            case ReportAgeType.Months:
-                                variableNames.Add($"[Resources].{this.ResourceGroupsToReport}.LastIndividualChanged.Age as Age");
+                            case ReportAgeType.Days:
+                                variableNames.Add($"[Resources].{this.ResourceGroupsToReport}.LastIndividualChanged.AgeInDays as Age");
                                 break;
                             case ReportAgeType.FractionOfYears:
                                 variableNames.Add($"[Resources].{this.ResourceGroupsToReport}.LastIndividualChanged.AgeInYears as Age");
@@ -295,15 +286,15 @@ namespace Models.CLEM.Reporting
                                 break;
                         }
                         if (IncludeRuminantWeight)
-                            variableNames.Add($"[Resources].{this.ResourceGroupsToReport}.LastIndividualChanged.Weight as Weight");
+                            variableNames.Add($"[Resources].{this.ResourceGroupsToReport}.LastIndividualChanged.Weight.Live as LiveWeight");
                         if (IncludeRuminantAE)
-                            variableNames.Add($"[Resources].{this.ResourceGroupsToReport}.LastIndividualChanged.AdultEquivalent as AE");
+                            variableNames.Add($"[Resources].{this.ResourceGroupsToReport}.LastIndividualChanged.Weight.AdultEquivalent as AE");
                         if (IncludeRuminantLocation)
                             variableNames.Add($"[Resources].{this.ResourceGroupsToReport}.LastIndividualChanged.Location as Location");
                         if (IncludeRuminantCategory)
                             variableNames.Add($"[Resources].{this.ResourceGroupsToReport}.LastIndividualChanged.SaleFlag as Category");
                         if (IncludeRuminantClass)
-                            variableNames.Add($"[Resources].{this.ResourceGroupsToReport}.LastIndividualChanged.Class as Class");
+                            variableNames.Add($"[Resources].{this.ResourceGroupsToReport}.LastIndividualChanged.FullClass as Class");
                         if (IncludeRuminantRelatesTo)
                             variableNames.Add($"[Resources].{this.ResourceGroupsToReport}.LastIndividualChanged.HerdName as RelatesTo");
                         if (IncludeRuminantChangeDirection)
@@ -318,10 +309,10 @@ namespace Models.CLEM.Reporting
                         if (model.GetType() == typeof(OtherAnimals))
                         {
                             variableNames.Add($"[Resources].{this.ResourceGroupsToReport}.LastCohortChanged.Sex as Sex");
-                            variableNames.Add($"[Resources].{this.ResourceGroupsToReport}.LastCohortChanged.Age as Age");
+                            variableNames.Add($"[Resources].{this.ResourceGroupsToReport}.LastCohortChanged.AgeInDays as Age");
                         }
 
-                        pricingIncluded = model.FindAllDescendants<ResourcePricing>().Where(a => a.Enabled).Count() > 0;
+                        pricingIncluded = Structure.FindChildren<ResourcePricing>(relativeTo: model, recurse: true).Any(a => a.Enabled);
 
                         if (ReportStyle == ReportTransactionStyle.GainAndLossColumns)
                         {
@@ -337,7 +328,7 @@ namespace Models.CLEM.Reporting
                         // get all converters for this type of resource
                         if (IncludeConversions)
                         {
-                            var converterList = model.FindAllDescendants<ResourceUnitsConverter>().Select(a => a.Name).Distinct();
+                            var converterList = Structure.FindChildren<ResourceUnitsConverter>(relativeTo: model, recurse: true).Select(a => a.Name).Distinct();
                             if (converterList != null)
                             {
                                 foreach (var item in converterList)
@@ -371,22 +362,28 @@ namespace Models.CLEM.Reporting
 
                         variableNames.Add($"[Resources].{this.ResourceGroupsToReport}.LastTransaction.ResourceType.Name as Resource");
                         // if this is a multi CLEM model simulation then add a new column with the parent Zone name
-                        if (FindAncestor<Simulation>().FindChild<Market>() != null)
+                        var simulation = Structure.FindParent<Simulation>(recurse: true);
+                        if (Structure.FindChild<Market>(relativeTo: simulation) != null)
                         {
                             variableNames.Add($"[Resources].{this.ResourceGroupsToReport}.LastTransaction.Activity.CLEMParentName as Source");
                         }
                         variableNames.Add($"[Resources].{this.ResourceGroupsToReport}.LastTransaction.Activity.Name as Activity");
                         variableNames.Add($"[Resources].{this.ResourceGroupsToReport}.LastTransaction.RelatesToResource as RelatesTo");
                         if (TransactionCategoryLevels == 0)
+                        {
                             variableNames.Add($"[Resources].{this.ResourceGroupsToReport}.LastTransaction.Category as Category");
+                        }
                         else
                         {
                             for (int i = 1; i <= TransactionCategoryLevels; i++)
                             {
                                 string colname = $"Category{i}";
-                                string[] parts = TransactionCategoryLevelColumnNames.Split(',').Distinct().ToArray();
+                                string[] parts = [.. TransactionCategoryLevelColumnNames.Split(',').Distinct()];
                                 if (parts.Length >= i && parts[i - 1].Trim() != "")
+                                {
                                     colname = parts[i - 1].Replace(" ", "");
+                                }
+
                                 variableNames.Add($"[Resources].{this.ResourceGroupsToReport}.LastTransaction.CategoryByLevel({i}) as {colname}");
                             }
                         }
@@ -396,27 +393,29 @@ namespace Models.CLEM.Reporting
             }
 
             if (CustomVariableNames != null)
+            {
                 variableNames.AddRange(CustomVariableNames);
+            }
 
-            VariableNames = variableNames.ToArray();
-            EventNames = eventNames.ToArray();
+            VariableNames = [.. variableNames];
+            EventNames = [.. eventNames];
             SubscribeToEvents();
         }
 
         /// <summary>
-        /// return a list of resource group cpmponents available
+        /// return a list of resource group components available
         /// </summary>
         /// <returns>A list of names of components</returns>
         public IEnumerable<string> GetResourceGroupsAvailable()
         {
-            List<string> results = new List<string>();
-            Zone zone = this.FindAncestor<Zone>();
-            if (!(zone is null))
+            List<string> results = [];
+            Zone zone = Structure.FindParent<Zone>(recurse: true);
+            if (zone is not null)
             {
-                ResourcesHolder resources = zone.FindChild<ResourcesHolder>();
-                if (!(resources is null))
+                ResourcesHolder resources = Structure.FindChild<ResourcesHolder>(relativeTo: zone);
+                if (resources is not null)
                 {
-                    foreach (var model in resources.FindAllChildren<ResourceBaseWithTransactions>())
+                    foreach (var model in Structure.FindChildren<ResourceBaseWithTransactions>(relativeTo: resources))
                     {
                         results.Add(model.Name);
                     }
@@ -431,7 +430,7 @@ namespace Models.CLEM.Reporting
         /// <returns>True if ledger reports ruminant</returns>
         public bool RuminantPropertiesVisible()
         {
-            return FindInScope<RuminantHerd>((ResourceGroupsToReport ?? "").Split(".").FirstOrDefault()) != null;
+            return Structure.Find<RuminantHerd>((ResourceGroupsToReport ?? "").Split(".").FirstOrDefault()) != null;
         }
 
         /// <summary>
@@ -440,7 +439,7 @@ namespace Models.CLEM.Reporting
         /// <returns>True if ledger reports ruminant</returns>
         public bool RuminantOrOtherAnimalPropertiesVisible()
         {
-            return RuminantPropertiesVisible() || FindInScope<OtherAnimals>((ResourceGroupsToReport ?? "").Split(".").FirstOrDefault()) != null;
+            return RuminantPropertiesVisible() || Structure.Find<OtherAnimals>((ResourceGroupsToReport ?? "").Split(".").FirstOrDefault()) != null;
         }
     }
 }

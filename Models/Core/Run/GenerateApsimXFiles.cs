@@ -4,7 +4,7 @@ using System.IO;
 using System.Linq;
 using APSIM.Core;
 using APSIM.Shared.Extensions.Collections;
-using Models.Core.ApsimFile;
+using Models.Agroforestry;
 using Models.Storage;
 
 namespace Models.Core.Run
@@ -23,23 +23,6 @@ namespace Models.Core.Run
         /// <summary>A delegate that gets called to indicate progress during an operation.</summary>
         /// <param name="progress">Progress (0 - 1).</param>
         public delegate void OnProgress(double progress);
-
-        /// <summary>
-        /// Split an .apsimx file into smaller files, with each generated file
-        /// containing the specified number of simulations.
-        /// </summary>
-        /// <param name="file">A runner containing a set of simulations.</param>
-        /// <param name="simsPerFile">Number of simulations in each generated file.</param>
-        /// <param name="path">Path to which the files will be saved.</param>
-        /// <param name="progressCallBack">Invoked when the method needs to indicate progress.</param>
-        /// <param name="collectExternalFiles">Collect all external files and store on path?</param>
-        /// <returns>null for success or a list of exceptions.</returns>
-        public static IEnumerable<string> SplitFile(string file, uint simsPerFile, string path, OnProgress progressCallBack, bool collectExternalFiles = false)
-        {
-            IModel model = FileFormat.ReadFromFile<Simulations>(file).Model as IModel;
-            Runner runner = new Runner(file);
-            return Generate(runner, simsPerFile, path, progressCallBack, collectExternalFiles);
-        }
 
         /// <summary>
         /// Generates .apsimx files for each simulation in a runner.
@@ -102,7 +85,7 @@ namespace Models.Core.Run
             // the changes are applied to the script object itself, rather than the
             // dictionary; however in this instance, we care about what's going to be
             // serialized, which is the contents of the dict.
-            foreach (Manager manager in simulation.FindAllDescendants<Manager>())
+            foreach (Manager manager in simulation.Node.FindChildren<Manager>(recurse: true))
                 manager.GetParametersFromScriptModel();
 
             if (collectExternalFiles)
@@ -111,7 +94,7 @@ namespace Models.Core.Run
                 // files onto our path and then tell the model to remove the paths. The result will be
                 // a self contained path that has all files needed to run all simulations. Useful
                 // for running on clusters.
-                foreach (IReferenceExternalFiles child in simulation.FindAllDescendants<IReferenceExternalFiles>())
+                foreach (IReferenceExternalFiles child in simulation.Node.FindChildren<IReferenceExternalFiles>(recurse: true))
                 {
                     foreach (var fileName in child.GetReferencedFileNames())
                     {

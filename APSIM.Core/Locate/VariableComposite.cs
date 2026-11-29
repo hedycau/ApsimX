@@ -101,6 +101,11 @@ public class VariableComposite
     public INodeModel FirstModel => Variables.FirstOrDefault(v => v is VariableObject obj && obj.Value is INodeModel)?.Value as INodeModel;
 
     /// <summary>
+    /// Gets the data type of the property
+    /// </summary>
+    public IEnumerable<IVariable> AllModels => Variables.Where(v => v is VariableObject obj && obj.Value is INodeModel);
+
+    /// <summary>
     /// Returns true if the variable is writable
     /// </summary>
     public bool Writable { get { return Variables.Last().Writable; } }
@@ -116,14 +121,14 @@ public class VariableComposite
         Variables.Add(new VariableObject(instance));
     }
 
-    public void AddProperty(object instance, PropertyInfo property, string arraySpecifier = null)
+    public void AddProperty(object instance, PropertyInfo property, Node relativeTo, string arraySpecifier = null)
     {
-        Variables.Add(new VariableProperty(instance, property, arraySpecifier));
+        Variables.Add(new VariableProperty(instance, property, relativeTo, arraySpecifier));
     }
 
-    public void AddProperty(object instance, string elementName)
+    public void AddProperty(object instance, string elementName, Node relativeTo)
     {
-        Variables.Add(new VariableProperty(instance, elementName));
+        Variables.Add(new VariableProperty(instance, elementName, relativeTo));
     }
 
     public void AddMethod(object instance, MethodInfo method, object[] arguments = null)

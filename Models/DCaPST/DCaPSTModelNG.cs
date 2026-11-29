@@ -27,15 +27,14 @@ namespace Models.DCAPST
     [ViewName("UserInterface.Views.PropertyView")]
     [PresenterName("UserInterface.Presenters.PropertyPresenter")]
     [ValidParent(typeof(Zone))]
-    public class DCaPSTModelNG : Model, ILocatorDependency
+    public class DCaPSTModelNG : Model, IStructureDependency
     {
-        [NonSerialized] private ILocator locator;
+        /// <summary>Structure instance supplied by APSIM.core.</summary>
+        [field: NonSerialized]
+        public IStructure Structure { get; set; }
 
-        /// <summary>
-        /// Clock object reference (dcapst needs to know day of year).
-        /// </summary>
         [Link]
-        private readonly IClock clock = null;
+        IClock clock = null;
 
         /// <summary>
         /// Weather provider.
@@ -151,6 +150,19 @@ namespace Models.DCAPST
         public DCAPSTModel DcapstModel { get; private set; } = new();
 
         /// <summary>
+        /// Invoked once for each DCaPST calculation interval after the day's
+        /// water-limited biomass calculation has completed.
+        /// </summary>
+        public event EventHandler<DCaPSTIntervalOutput> IntervalStep;
+
+        /// <summary>
+        /// The interval currently being published. This is non-null only while
+        /// <see cref="IntervalStep"/> subscribers are running.
+        /// </summary>
+        [JsonIgnore]
+        public DCaPSTIntervalOutput CurrentInterval { get; private set; }
+
+        /// <summary>
         /// The biological transpiration limit of a plant
         /// </summary>
         public double Biolimit { get; set; } = 0;
@@ -188,9 +200,6 @@ namespace Models.DCAPST
         /// A static crop parameter generation object.
         /// </summary>
         public static ICropParameterGenerator ParameterGenerator { get; set; } = new CropParameterGenerator();
-
-        /// <summary>Locator supplied by APSIM kernel.</summary>
-        public void SetLocator(ILocator locator) => this.locator = locator;
 
         /// <summary>
         /// Model has been fully created. Initialise.
@@ -239,7 +248,7 @@ namespace Models.DCAPST
         {
             if (weather is null ||
                 weather is not Weather weatherModel ||
-                weatherModel.FindChild<CO2Value>() is null
+                Structure.FindChild<CO2Value>(relativeTo: weatherModel) is null
             )
             {
                 throw new Exception($"Invalid DCaPST simulation. No {nameof(CO2Value)} model has been configured in {nameof(Weather)} model.");
@@ -277,7 +286,7 @@ namespace Models.DCAPST
             DcapstModel.DailyRun(leaf.LAI, sln);
 
             // Outputs
-            foreach (ICanopy canopy in plant.FindAllChildren<ICanopy>())
+            foreach (ICanopy canopy in Structure.FindChildren<ICanopy>(relativeTo: plant as INodeModel))
             {
                 canopy.LightProfile = new CanopyEnergyBalanceInterceptionlayerType[1]
                 {
@@ -406,6 +415,32 @@ namespace Models.DCAPST
             {
                 throw new InvalidOperationException($"Unable to set biomass from unknown leaf type {leaf.GetType()}");
             }
+
+            PublishIntervalOutputs();
+        }
+
+        /// <summary>
+        /// Publishes each calculated interval through <see cref="IntervalStep"/>.
+        /// The output is exposed through <see cref="CurrentInterval"/> only for
+        /// the duration of the event so that the report model can read it.
+        /// </summary>
+        private void PublishIntervalOutputs()
+        {
+            if (IntervalStep is null || DcapstModel?.Intervals is null)
+                return;
+
+            foreach (IntervalValues interval in DcapstModel.Intervals)
+            {
+                CurrentInterval = new DCaPSTIntervalOutput(clock.Today, interval);
+                try
+                {
+                    IntervalStep.Invoke(this, CurrentInterval);
+                }
+                finally
+                {
+                    CurrentInterval = null;
+                }
+            }
         }
 
         private double GetSoilWaterAvailable()
@@ -435,7 +470,7 @@ namespace Models.DCAPST
             if (string.IsNullOrEmpty(cropName)) return;
             if (plant != null) return;
 
-            plant = FindInScope<IPlant>(CropName);
+            plant = Structure.Find<IPlant>(CropName);
             rootShootRatioFunction = GetRootShootRatioFunction();
             leaf = GetLeaf();
         }
@@ -443,7 +478,7 @@ namespace Models.DCAPST
         private ICanopy GetLeaf()
         {
             if (plant == null) return null;
-			ICanopy find = plant.FindChild<ICanopy>("Leaf");
+			ICanopy find = Structure.FindChild<ICanopy>("Leaf", relativeTo: plant as INodeModel);
             if (find == null) throw new ArgumentNullException(nameof(find), "Cannot find leaf configuration");
             return find;
         }
@@ -452,7 +487,7 @@ namespace Models.DCAPST
         {
             if (plant is null) return null;
 
-            var variable = locator.GetObject("[ratioRootShoot]", relativeTo:plant as INodeModel);
+            var variable = Structure.GetObject("[ratioRootShoot]", relativeTo:plant as INodeModel);
             if (variable is null) return null;
             if (variable.Value is not IFunction function) return null;
 
@@ -523,7 +558,7 @@ namespace Models.DCAPST
         /// </summary>
         private IEnumerable<string> GetPlantNames()
         {
-            var plants = FindAllInScope<IPlant>()
+            var plants = Structure.FindAll<IPlant>()
                 .Select(p => p.Name)
                 .Where(name => !string.IsNullOrEmpty(name))
                 .Distinct();

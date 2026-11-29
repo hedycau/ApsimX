@@ -1,8 +1,10 @@
 using System.Collections.Generic;
 using System.Linq;
-using APSIM.Shared.Documentation;
-using Models;
+using APSIM.Documentation.Tag;
 using Models.Core;
+using Models;
+using APSIM.Core;
+using System;
 
 namespace APSIM.Documentation.Models.Types
 {
@@ -37,27 +39,34 @@ namespace APSIM.Documentation.Models.Types
         /// Get a section with the Summary, Remarks and Memo text included.
         /// </summary>
         public static Section GetSectionTitle(IModel model) {
-            
+
             List<ITag> tags = new List<ITag>();
-            foreach (IModel child in model.FindAllChildren<Memo>())
+            foreach (IModel child in model.Node.FindChildren<Memo>())
                 tags = AutoDocumentation.DocumentModel(child).ToList();
 
-            return new Section(model.Name, tags);
+            return new Section(model.Name, tags, model);
         }
 
         /// <summary>
         /// Get a section with the Summary, Remarks and Memo text included.
         /// </summary>
         public static Section GetSummaryAndRemarksSection(IModel model) {
-            
+
             List<ITag> tags = new List<ITag>();
-            tags.Add(new Paragraph(CodeDocumentation.GetSummary(model.GetType())));
-            tags.Add(new Paragraph(CodeDocumentation.GetRemarks(model.GetType())));
+            tags.Add(new Paragraph($"Source: {DocumentationUtilities.GetGithubMarkdownLink(model)}", model));
+            
+            tags.Add(new Paragraph(CodeDocumentation.GetSummary(model.GetType()), model));
+            tags.Add(new Paragraph(CodeDocumentation.GetRemarks(model.GetType()), model));
 
-            foreach (IModel child in model.FindAllChildren<Memo>())
-                tags.AddRange(AutoDocumentation.DocumentModel(child).ToList());
+            if (model.Node != null)
+            {
+                Type memoType = DocumentationUtilities.TypeToDocument(model);
+                foreach (IModel child in model.Node.FindChildren<IText>())
+                    if (memoType.IsInstanceOfType(child))
+                        tags.AddRange(AutoDocumentation.DocumentModel(child).ToList());
+            }
 
-            return new Section(model.Name, tags);
+            return new Section(model.Name, tags, model);
         }
     }
 }

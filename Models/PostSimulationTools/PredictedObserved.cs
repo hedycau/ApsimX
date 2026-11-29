@@ -2,13 +2,16 @@
 using System.Collections.Generic;
 using System.Data;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Text;
+using APSIM.Core;
 using APSIM.Numerics;
 using APSIM.Shared.Utilities;
 using Models.Core;
 using Models.Core.Run;
 using Models.Factorial;
+using Models.PreSimulationTools;
 using Models.Storage;
 
 namespace Models.PostSimulationTools
@@ -28,8 +31,13 @@ namespace Models.PostSimulationTools
     [ValidParent(ParentType = typeof(Folder))]
     [ValidParent(typeof(ParallelPostSimulationTool))]
     [ValidParent(ParentType = typeof(SerialPostSimulationTool))]
-    public class PredictedObserved : Model, IPostSimulationTool
+    public class PredictedObserved : Model, IPostSimulationTool, IStructureDependency
     {
+        /// <summary>Structure instance supplied by APSIM.core.</summary>
+        [field: NonSerialized]
+        public IStructure Structure { private get; set; }
+
+
         [Link]
         private IDataStore dataStore = null;
 
@@ -130,12 +138,6 @@ namespace Models.PostSimulationTools
                 if (dt == null)
                     throw new ApsimXException(this, "Datastore is empty, please re-run simulations");
 
-                // If neither the predicted nor obseved tables have been modified during
-                // the most recent simulations run, don't do anything.
-                if (dataStore?.Writer != null &&
-                !(dataStore.Writer.TablesModified.Contains(PredictedTableName) || dataStore.Writer.TablesModified.Contains(ObservedTableName)))
-                    return;
-
                 IEnumerable<string> predictedDataNames = dataStore.Reader.ColumnNames(PredictedTableName);
                 IEnumerable<string> observedDataNames = dataStore.Reader.ColumnNames(ObservedTableName);
 
@@ -212,13 +214,13 @@ namespace Models.PostSimulationTools
                 {
                     // Limit it to particular simulations in scope.
                     List<string> simulationNames = new List<string>();
-                    foreach (Experiment experiment in this.FindAllInScope<Experiment>())
+                    foreach (Experiment experiment in Structure.FindAll<Experiment>())
                     {
                         var names = experiment.GenerateSimulationDescriptions().Select(s => s.Name);
                         simulationNames.AddRange(names);
                     }
 
-                    foreach (Simulation simulation in this.FindAllInScope<Simulation>())
+                    foreach (Simulation simulation in Structure.FindAll<Simulation>())
                         if (!(simulation.Parent is Experiment))
                             simulationNames.Add(simulation.Name);
 
@@ -301,6 +303,9 @@ namespace Models.PostSimulationTools
                         }
                         dataStore.Writer.AddUnits(Name, unitFieldNames, unitNames);
                     }
+
+                    //write the details of the PO to the datastore as well for POStats to read
+                    WriteMetadataToDataStore();
                 }
                 else
                 {
@@ -334,7 +339,7 @@ namespace Models.PostSimulationTools
             if (string.IsNullOrEmpty(PredictedTableName) || string.IsNullOrEmpty(ObservedTableName))
                 return new string[0];
 
-            IDataStore storage = FindInScope<IDataStore>();
+            IDataStore storage = Structure.Find<IDataStore>();
             if (!storage.Reader.TableNames.Contains(PredictedTableName) || !storage.Reader.TableNames.Contains(ObservedTableName))
                 return new string[0];
 
@@ -358,6 +363,42 @@ namespace Models.PostSimulationTools
             }
 
             return intersect.ToArray();
+        }
+
+        private void WriteMetadataToDataStore()
+        {
+            string fileReference = "";
+            if (Node != null)
+            {
+                Virtual import = Node.FindParent<Virtual>(recurse:true);
+                if (import != null)
+                    fileReference = Path.GetRelativePath(Path.GetDirectoryName(import.Node.FileName),
+                                                         import.FilePath.AbsoluteFilePath);
+            }
+            
+            //Save metadata about predictedObserved
+            DataTable table = new DataTable("_PredictedObserved");
+            table.Columns.Add("name", typeof(string));
+            table.Columns.Add("predicted_table", typeof(string));
+            table.Columns.Add("observed_table", typeof(string));
+            table.Columns.Add("field_match_one", typeof(string));
+            table.Columns.Add("field_match_two", typeof(string));
+            table.Columns.Add("field_match_three", typeof(string));
+            table.Columns.Add("field_match_four", typeof(string));
+            table.Columns.Add("comparison", typeof(string));
+
+            DataRow row = table.NewRow();
+            row["name"] = Name;
+            row["predicted_table"] = PredictedTableName;
+            row["observed_table"] = ObservedTableName;
+            row["field_match_one"] = FieldNameUsedForMatch;
+            row["field_match_two"] = FieldName2UsedForMatch;
+            row["field_match_three"] = FieldName3UsedForMatch;
+            row["field_match_four"] = FieldName4UsedForMatch;
+            row["comparison"] = fileReference;
+            table.Rows.Add(row);
+
+            dataStore.Writer.WriteTable(table, false);
         }
     }
 }

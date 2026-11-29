@@ -1,4 +1,5 @@
-﻿using Models.CLEM.Interfaces;
+﻿using Models.CLEM.Extras;
+using Models.CLEM.Interfaces;
 using Models.Core;
 using Models.Core.Attributes;
 using Newtonsoft.Json;
@@ -33,16 +34,14 @@ namespace Models.CLEM.Resources
         /// </summary>
         [Description("kg per unit")]
         [Required, GreaterThanValue(0)]
-        [System.ComponentModel.DefaultValueAttribute(1)]
-        public double ConvertToKg { get; set; }
+        public double ConvertToKg { get; set; } = 1;
 
         /// <summary>
         /// Edible proportion of raw product
         /// </summary>
         [Description("Edible proportion of raw product")]
         [Required, GreaterThanValue(0), Proportion]
-        [System.ComponentModel.DefaultValueAttribute(1)]
-        public double EdibleProportion { get; set; }
+        public double EdibleProportion { get; set; } = 1;
 
         /// <summary>
         /// The number of months before this food store spoils and is unfit for consumption by humans
@@ -71,38 +70,11 @@ namespace Models.CLEM.Resources
         /// List of pools available
         /// </summary>
         [JsonIgnore]
-        public List<HumanFoodStorePool> Pools = new List<HumanFoodStorePool>();
+        public List<HumanFoodStorePool> Pools = [];
 
-        /// <summary>
-        /// Constructor
-        /// </summary>
-        public HumanFoodStoreType()
-        {
-            base.SetDefaults();
-        }
-
-        /// <summary>
-        /// Amount (kg)
-        /// </summary>
+        /// <inheritdoc/>
         [JsonIgnore]
-        public double Amount
-        {
-            get
-            {
-                return Pools.Sum(a => a.Amount);
-            }
-        }
-
-        /// <summary>
-        /// Total value of resource
-        /// </summary>
-        public double? Value
-        {
-            get
-            {
-                return Price(PurchaseOrSalePricingStyleType.Sale)?.CalculateValue(Amount);
-            }
-        }
+        public new double AmountTotal => Pools.Sum(a => a.Amount);
 
         /// <summary>An event handler to allow us to initialise ourselves.</summary>
         /// <param name="sender">The sender.</param>
@@ -112,83 +84,8 @@ namespace Models.CLEM.Resources
         {
             if (StartingAmount > 0)
             {
-                HumanFoodStorePool initialpPool = new HumanFoodStorePool(StartingAmount, StartingAge);
-                Add(initialpPool, null, null, "Starting value");
-            }
-        }
-
-        #region Transactions
-
-        /// <summary>
-        /// Add to food store
-        /// </summary>
-        /// <param name="resourceAmount">Object to add. This object can be double or contain additional information (e.g. Nitrogen) of food being added</param>
-        /// <param name="activity">Name of activity adding resource</param>
-        /// <param name="relatesToResource"></param>
-        /// <param name="category"></param>
-        public new void Add(object resourceAmount, CLEMModel activity, string relatesToResource, string category)
-        {
-            HumanFoodStorePool pool;
-            switch (resourceAmount)
-            {
-                case HumanFoodStorePool _:
-                    pool = resourceAmount as HumanFoodStorePool;
-                    break;
-                case double _:
-                    pool = new HumanFoodStorePool((double)resourceAmount, 0);
-                    break;
-                default:
-                    throw new Exception($"ResourceAmount object of type [{resourceAmount.GetType().Name}] is not supported in [r={Name}]");
-            }
-
-            if (pool.Amount > 0)
-            {
-                HumanFoodStorePool poolOfAge = Pools.Where(a => a.Age == pool.Age).FirstOrDefault();
-                if (poolOfAge is null)
-                    Pools.Insert(0, pool);
-                else
-                    poolOfAge.Add(pool.Amount);
-
-                ReportTransaction(TransactionType.Gain, pool.Amount, activity, relatesToResource, category, this);
-            }
-        }
-
-        /// <summary>
-        /// Remove from human food store
-        /// </summary>
-        /// <param name="request">Resource request class with details.</param>
-        public new void Remove(ResourceRequest request)
-        {
-            if (request.Required == 0)
-                return;
-
-            // if this request aims to trade with a market see if we need to set up details for the first time
-            if (request.MarketTransactionMultiplier > 0)
-                FindEquivalentMarketStore();
-
-            double amountRequired = request.Required;
-            foreach (HumanFoodStorePool pool in Pools.OrderByDescending(a => a.Age))
-            {
-                // take min of amount in pool, remaining intake needed
-                double amountToRemove = Math.Min(pool.Amount, amountRequired);
-                amountRequired -= amountToRemove;
-
-                // remove resource from pool
-                pool.Remove(amountToRemove, request.ActivityModel, "Consumed");
-
-                // send to market if needed
-                if (request.MarketTransactionMultiplier > 0 && EquivalentMarketStore != null)
-                    (EquivalentMarketStore as HumanFoodStoreType).Add(new HumanFoodStorePool(amountToRemove * request.MarketTransactionMultiplier, pool.Age), request.ActivityModel, this.NameWithParent, "Farm sales");
-
-                if (amountRequired <= 0)
-                    break;
-            }
-
-            double amountRemoved = request.Required - amountRequired;
-            if (amountRemoved > 0)
-            {
-                request.Provided = amountRemoved;
-                ReportTransaction(TransactionType.Loss, amountRemoved, request.ActivityModel, request.RelatesToResource, request.Category, this);
+                HumanFoodStorePool initialpPool = new(StartingAmount, StartingAge);
+                AddToResource(initialpPool, null, null, "Starting value");
             }
         }
 
@@ -198,8 +95,7 @@ namespace Models.CLEM.Resources
         [EventSubscribe("Completed")]
         private void OnSimulationCompleted(object sender, EventArgs e)
         {
-            if (Pools != null)
-                Pools.Clear();
+            Pools?.Clear();
             Pools = null;
         }
 
@@ -214,7 +110,9 @@ namespace Models.CLEM.Resources
             if (UseByAge > 0)
             {
                 foreach (var pool in Pools)
+                {
                     pool.Age++;
+                }
 
                 // remove all spoiled pools
                 double spoiled = Pools.Where(a => a.Age >= UseByAge).Sum(a => a.Amount);
@@ -227,57 +125,84 @@ namespace Models.CLEM.Resources
             }
         }
 
-        #endregion
+        #region Transactions
 
-        #region descriptive summary
-
-        /// <inheritdoc/>
-        public override string ModelSummary()
+        /// <summary>
+        /// Add to food store
+        /// </summary>
+        /// <param name="resourceAmount">Object to add. This object can be double or contain additional information (e.g. Nitrogen) of food being added</param>
+        /// <param name="activity">Name of activity adding resource</param>
+        /// <param name="relatesToResource"></param>
+        /// <param name="category"></param>
+        public new void AddToResource(object resourceAmount, CLEMModel activity, string relatesToResource, string category)
         {
-            using (StringWriter htmlWriter = new StringWriter())
+            HumanFoodStorePool pool = resourceAmount switch
             {
-                htmlWriter.Write("\r\n<div class=\"activityentry\">");
-                if ((Units ?? "").ToUpper() != "KG")
+                HumanFoodStorePool _ => resourceAmount as HumanFoodStorePool,
+                double _ => new HumanFoodStorePool((double)resourceAmount, 0),
+                _ => throw new Exception($"ResourceAmount object of type [{resourceAmount.GetType().Name}] is not supported in [r={Name}]"),
+            };
+            if (pool.Amount > 0)
+            {
+                HumanFoodStorePool poolOfAge = Pools.Where(a => a.Age == pool.Age).FirstOrDefault();
+                if (poolOfAge is null)
                 {
-                    htmlWriter.Write("Each unit of this resource is equivalent to ");
-                    if (ConvertToKg == 0)
-                        htmlWriter.Write("<span class=\"errorlink\">NOT SET");
-                    else
-                        htmlWriter.Write("<span class=\"setvalue\">" + this.ConvertToKg.ToString("0.###"));
-                    htmlWriter.Write("</span> kg");
+                    Pools.Insert(0, pool);
                 }
                 else
                 {
-                    if (ConvertToKg != 1)
-                        htmlWriter.Write("<span class=\"errorlink\">SET UnitsToKg to 1</span> as this Food Type is measured in kg");
+                    poolOfAge.Add(pool.Amount);
                 }
 
-                htmlWriter.Write("\r\n</div>");
-                if (StartingAmount > 0)
-                {
-                    htmlWriter.Write("\r\n<div class=\"activityentry\">");
-                    htmlWriter.Write("The simulation starts with <span class=\"setvalue\">" + this.StartingAmount.ToString("0.###") + "</span>");
-                    if (StartingAge > 0)
-                        htmlWriter.Write(" with an age of <span class=\"setvalue\">" + this.StartingAge.ToString("###") + "%</span> months");
-
-                    htmlWriter.Write("\r\n</div>");
-                }
-
-                htmlWriter.Write("\r\n<div class=\"activityentry\">");
-                if (UseByAge == 0)
-                    htmlWriter.Write("This food does not spoil");
-                else
-                    htmlWriter.Write("This food must be consumed before <span class=\"setvalue\">" + this.UseByAge.ToString("###") + "</span> month" + ((UseByAge > 1) ? "s" : "") + " old");
-
-                htmlWriter.Write("\r\n</div>");
-
-                htmlWriter.Write("\r\n<div class=\"activityentry\"><span class=\"setvalue\">");
-                htmlWriter.Write(((EdibleProportion == 1) ? "All" : EdibleProportion.ToString("#0%")) + "</span> of this raw food is edible");
-                htmlWriter.Write("\r\n</div>");
-
-                return htmlWriter.ToString();
+                ReportTransaction(TransactionType.Gain, pool.Amount, activity, relatesToResource, category, this);
             }
         }
+
+        /// <inheritdoc/>
+        public new void RemoveFromResource(ResourceRequest request)
+        {
+            if (request.Required == 0)
+            {
+                return;
+            }
+
+            // if this request aims to trade with a market see if we need to set up details for the first time
+            if (request.MarketTransactionMultiplier > 0)
+            {
+                FindEquivalentMarketStore();
+            }
+
+            double amountRequired = request.Required;
+            foreach (HumanFoodStorePool pool in Pools.OrderByDescending(a => a.Age))
+            {
+                // take min of amount in pool, remaining intake needed
+                double amountToRemove = Math.Min(pool.Amount, amountRequired);
+                amountRequired -= amountToRemove;
+
+                // remove resource from pool
+                pool.Remove(amountToRemove);
+
+                // send to market if needed
+                if (request.MarketTransactionMultiplier > 0 && EquivalentMarketStore != null)
+                {
+                    (EquivalentMarketStore as HumanFoodStoreType).AddToResource(new HumanFoodStorePool(amountToRemove * request.MarketTransactionMultiplier, pool.Age), request.ActivityModel, this.NameWithParent, "Farm sales");
+                }
+
+                if (amountRequired <= 0)
+                {
+                    break;
+                }
+            }
+
+            double amountRemoved = request.Required - amountRequired;
+            if (amountRemoved > 0)
+            {
+                request.Provided = amountRemoved;
+                ReportTransaction(TransactionType.Loss, amountRemoved, request.ActivityModel, request.RelatesToResource, request.Category, this);
+            }
+        }
+
+
         #endregion
     }
 }

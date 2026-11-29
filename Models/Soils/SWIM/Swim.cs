@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using APSIM.Core;
 using APSIM.Numerics;
 using APSIM.Shared.Utilities;
 using Models.Core;
@@ -18,8 +19,13 @@ namespace Models.Soils
     [ViewName("UserInterface.Views.PropertyView")]   // Until we have a better view for SWIM...
     [PresenterName("UserInterface.Presenters.PropertyPresenter")]
     [ValidParent(ParentType = typeof(Soil))]
-    public class Swim3 : Model, ISoilWater
+    public class Swim3 : Model, ISoilWater, IStructureDependency
     {
+        /// <summary>Structure instance supplied by APSIM.core.</summary>
+        [field: NonSerialized]
+        public IStructure Structure { private get; set; }
+
+
         [Link]
         private IClock clock = null;
 
@@ -118,7 +124,11 @@ namespace Models.Soils
         /// </summary>
         private const double slcerr = 0.000001;
 
-        private const double hydrol_effective_depth = 450;
+        /// <summary>Depth in the soil to assess water content for runoff effect (mm).</summary>
+        public double hydrol_effective_depth { get; set; } = 450;
+
+        /// <summary>Exponent in the equation for hydraulic effectiveness for runoff (-).</summary>
+        public double hydrol_effective_exponent { get; set; } = 4.16;
 
         private double[] _swf;
         private string rain_time = null;
@@ -1163,7 +1173,9 @@ namespace Models.Soils
             GetSoluteVariables();
             GetCropVariables();
             residue_cover = surfaceOrganicMatter.Cover;
-            CNRunoff();
+
+            if (isbc != 2)  // if isbc is 2 the surface boundary condition is a power function and so we don't want to recalc runoff
+                CNRunoff();
 
             double timestepStart = Time(year, day, _apsimTimeMinutes);
             double timestep = apsim_timestep / 60.0;
@@ -1404,7 +1416,7 @@ namespace Models.Soils
             ibbc = 0;
             bbc_value = 0.0;
 
-            if (isbc == 2) // There doesn't seem to be anywhere for isbc to acquire a value other than 0  !!!!
+            if (isbc == 2) // There doesn't seem to be anywhere for isbc to acquire a value other than 0  !!!! VOS - yes there is see L700 "public void SetSurfaceBCForPowerFunction"
             {
                 if (Double.IsNaN(minimum_surface_storage))
                     throw new Exception("No value provided for minimum_surface_storage");
@@ -1768,7 +1780,7 @@ namespace Models.Soils
             for (int i = 0; i < solutes.Count; i++)
             {
                 solute_names[i] = solutes[i].Name;
-                var soluteParam = Parent.FindChild<Solute>(solute_names[i]);
+                var soluteParam = Structure.FindChild<Solute>(solute_names[i], relativeTo: Parent as INodeModel);
                 if (soluteParam == null)
                     throw new Exception("Could not find parameters for solute called " + solute_names[i]);
                 if (soluteParam.FIP == null || double.IsNaN(MathUtilities.Sum(soluteParam.FIP)))
@@ -1857,7 +1869,7 @@ namespace Models.Soils
 
                 var plant = model as IPlant;
                 if (plant == null)
-                    plant = model.FindAncestor<IPlant>(); // the canopy might be a leaf or energybalance and we need to find what plant it is on.
+                    plant = Structure.FindParent<IPlant>(relativeTo: model as INodeModel, recurse: true); // the canopy might be a leaf or energybalance and we need to find what plant it is on.
                 if (plant != null)
                 {
                     if (plant.IsAlive)
@@ -2313,7 +2325,7 @@ namespace Models.Soils
 
             hydrolEffectiveDepth = Math.Min(hydrol_effective_depth, profile_depth);
 
-            scale_fact = 1.0 / (1.0 - Math.Exp(-4.16));
+            scale_fact = 1.0 / (1.0 - Math.Exp(-hydrol_effective_exponent));
             hydrolEffectiveLayer = FindSwimLayer(hydrolEffectiveDepth);
 
             for (layer = 0; layer <= hydrolEffectiveLayer; layer++)
@@ -2324,7 +2336,7 @@ namespace Models.Soils
                 // assume water content to c%hydrol_effective_depth affects runoff
                 // sum of wf should = 1 - may need to be bounded? <dms 7-7-95>
 
-                wx = scale_fact * (1.0 - Math.Exp(-4.16 * cum_depth / hydrolEffectiveDepth));
+                wx = scale_fact * (1.0 - Math.Exp(-hydrol_effective_exponent * cum_depth / hydrolEffectiveDepth));
                 runoff_wf[layer] = wx - xx;
                 xx = wx;
 
@@ -2893,7 +2905,7 @@ namespace Models.Soils
             {
                 summary.WriteMessage(this, "     APSwim Numerical Diagnostics", MessageType.Diagnostic);
                 summary.WriteMessage(this, "     ------------------------------------------------------------------------------", MessageType.Diagnostic);
-                summary.WriteMessage(this, "      depth      Theta         psi        K           p          p*", MessageType.Diagnostic);
+                summary.WriteMessage(this, "      depth         Theta         psi         K              p          p*", MessageType.Diagnostic);
                 summary.WriteMessage(this, "     ------------------------------------------------------------------------------", MessageType.Diagnostic);
 
                 double k;
@@ -2901,7 +2913,7 @@ namespace Models.Soils
                 for (int layer = 0; layer < x.Length; layer++)
                 {
                     Watvar(layer, _p[layer], out dummy1, out dummy2, out dummy3, out dummy4, ref dummy5, out k, ref dummy6);
-                    summary.WriteMessage(this, String.Format("     {0,6:F1}         {1,9:F7} {2,10:0.###} {3,10:F3} {4,10:F3} {5,10:F3}",
+                    summary.WriteMessage(this, String.Format("     {0,6:F1}         {1,9:F7} {2,10:F3} {3,15:F8} {4,10:F3} {5,10:F3}",
                                       x[layer] * 10.0,
                                       th[layer],
                                       _psi[layer],

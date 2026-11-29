@@ -18,6 +18,10 @@ namespace Models
     [Serializable]
     public class Operation
     {
+        private DateTime? ActionDate { get; set; }
+
+        private bool HasYear => ActionDate?.Year != DateTime.MinValue.Year;
+
         /// <summary>
         /// Default constructor.
         /// </summary>
@@ -43,7 +47,27 @@ namespace Models
         public bool Enabled { get; set; }
 
         /// <summary>Gets or sets the date.</summary>
-        public string Date { get; set; }
+        public string Date
+        {
+            get
+            {
+                if (ActionDate is DateTime dt)
+                {
+                    if (HasYear)
+                        return DateUtilities.GetDateAsString(dt);
+                    else
+                        return DateUtilities.GetDateAsDayMonthString(dt);
+                }
+                return null;
+            }
+            set
+            {
+                if (value == null)
+                    ActionDate = null;
+                else
+                    ActionDate = DateUtilities.GetDate(value, DateTime.MinValue.Year);
+            }
+        }
 
         /// <summary>Gets or sets the action.</summary>
         /// <value>The action.</value>
@@ -62,6 +86,23 @@ namespace Models
                 return Action.Substring(0, posPeriod);
 
             return "";
+        }
+
+        /// <summary>
+        /// Check whether or not this operation should trigger on the given date.
+        /// </summary>
+        /// <param name="date">The date to check.</param>
+        /// <returns>True if the op should be performed at this time.</returns>
+        public bool TriggersOnDate(DateTime date)
+        {
+            if (ActionDate is DateTime dt)
+            {
+                if (HasYear)
+                    return date == dt;
+                else
+                    return date.Month == dt.Month && date.Day == dt.Day;
+            }
+            return false;
         }
 
         /// <summary>
@@ -142,9 +183,11 @@ namespace Models
     [ValidParent(ParentType = typeof(Simulation))]
     [ValidParent(ParentType = typeof(Factorial.CompositeFactor))]
     [ValidParent(ParentType = typeof(Factorial.Factor))]
-    public class Operations : Model, ILocatorDependency
+    public class Operations : Model, IStructureDependency
     {
-        [NonSerialized] private ILocator locator;
+        /// <summary>Structure instance supplied by APSIM.core.</summary>
+        [field: NonSerialized]
+        public IStructure Structure { private get; set; }
 
         /// <summary>The clock</summary>
         [Link] IClock Clock = null;
@@ -153,8 +196,6 @@ namespace Models
         /// <value>The schedule.</value>
         public List<Operation> OperationsList { get; set; }
 
-        /// <summary>Locator supplied by APSIM kernel.</summary>
-        public void SetLocator(ILocator locator) => this.locator = locator;
 
         /// <summary>
         /// Invoked at start of simulation.
@@ -242,14 +283,12 @@ namespace Models
             if (OperationsList == null)
                 OperationsList = new List<Operation>();
 
-            DateTime operationDate;
             foreach (Operation operation in OperationsList.Where(o => o.Enabled))
             {
                 if (operation.Date == null || operation.Action == null)
                     throw new Exception($"Error: Operation line '{operation.Line}' cannot be parsed.");
 
-                operationDate = DateUtilities.GetDate(operation.Date, Clock.Today.Year);
-                if (operationDate == Clock.Today)
+                if (operation.TriggersOnDate(Clock.Today))
                 {
                     string st = operation.Action;
 
@@ -263,7 +302,7 @@ namespace Models
                         string variableName = st;
                         string value = StringUtilities.SplitOffAfterDelimiter(ref variableName, "=").Trim();
                         variableName = variableName.Trim();
-                        var ivariable = locator.GetObject(variableName);
+                        var ivariable = Structure.GetObject(variableName);
                         if (ivariable.Writable)
                             ivariable.Value = value;
                         else
@@ -280,7 +319,7 @@ namespace Models
                         string modelName = st.Substring(0, posPeriod);
                         string methodName = st.Substring(posPeriod + 1).Replace(";", "").Trim();
 
-                        Model model = locator.GetObject(modelName)?.Value as Model;
+                        Model model = Structure.GetObject(modelName)?.Value as Model;
                         if (model == null)
                             throw new ApsimXException(this, "Cannot find model: " + modelName);
 
@@ -290,30 +329,44 @@ namespace Models
                             throw new ApsimXException(this, "Cannot find method: " + methodName + " in model: " + modelName);
 
                         object[] parameterValues = null;
-                        foreach (MethodInfo method in methods)
-                        {
-                            if (method.Name.Equals(methodName, StringComparison.CurrentCultureIgnoreCase))
-                            {
-                                parameterValues = GetArgumentsForMethod(arguments, method);
+                        List<MethodInfo> matchingMethods = methods.
+                            Where(methodInfo => methodInfo.Name.Equals(methodName, StringComparison.CurrentCultureIgnoreCase)).
+                            ToList();
 
-                                // invoke method.
-                                if (parameterValues != null)
+                        if (matchingMethods.Count < 1)
+                            if (parameterValues == null)
+                                throw new ApsimXException(this, "Cannot find method: " + methodName + " in model: " + modelName);
+
+                        for(int i = 0; i < matchingMethods.Count; i++)
+                        {
+                            MethodInfo method = matchingMethods[i];
+                            parameterValues = GetArgumentsForMethod(arguments, method);
+                                
+                            // check if there are more methods to check.
+                            bool hasMore = i < matchingMethods.Count - 1;
+                            if (hasMore && parameterValues == null)
+                                continue;
+
+                            // invoke method.
+                            if (parameterValues != null)
+                            {
+                                try
                                 {
-                                    try
-                                    {
-                                        method.Invoke(model, parameterValues);
-                                    }
-                                    catch (Exception err)
-                                    {
-                                        throw err.InnerException;
-                                    }
-                                    break;
+                                    method.Invoke(model, parameterValues);
                                 }
+                                catch (Exception err)
+                                {
+                                    throw err.InnerException;
+                                }
+                                break;
+                            }
+                            else if (parameterValues == null)
+                            {
+                                throw new ApsimXException(this, 
+                                    "There is an issue with the arguments provided a method in the operation location at \'" + this.FullPath + 
+                                    "\'. The method with argument issue(s) is : " + modelName + "." + methodName + "().\nIf you are using named arguments, please ensure the argument names are correct.");
                             }
                         }
-
-                        if (parameterValues == null)
-                            throw new ApsimXException(this, "Cannot find method: " + methodName + " in model: " + modelName);
                     }
                 }
             }

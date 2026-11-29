@@ -1,8 +1,8 @@
 using System.Collections.Generic;
 using Models.Core;
-using APSIM.Shared.Documentation;
+using APSIM.Documentation.Tag;
 using System.Linq;
-using MigraDocCore.DocumentObjectModel;
+using MigraDoc.DocumentObjectModel;
 using APSIM.Core;
 
 namespace APSIM.Documentation.Models
@@ -36,7 +36,7 @@ namespace APSIM.Documentation.Models
                 if (variable != null && variable.Value is IModel value)
                     model = value;
                 else
-                    model = model.FindDescendant(path);
+                    model = model.Node.FindChild<IModel>(path, recurse: true);
             }
             else if (model is Simulations && model.Children.Any())
                 model = model.Children[0];

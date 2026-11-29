@@ -52,7 +52,7 @@ namespace Models.Functions
         private void onPostPhenology(object sender, EventArgs e)
         {
             if (ChildFunctions == null)
-                ChildFunctions = FindAllChildren<IFunction>().ToList();
+                ChildFunctions = Node.FindChildren<IFunction>().ToList();
 
             if (pPhase.IsInPhase)
             {
@@ -85,6 +85,12 @@ namespace Models.Functions
             }
         }
 
+        [EventSubscribe("StartOfSimulation")]
+        private void OnStartOfSimulation(object sender, EventArgs e)
+        {
+            FunctionUtilities.ValidateFunctionChildren(Node);
+        }
+
         /// <summary>Called when [simulation commencing].</summary>
         /// <param name="sender">The sender.</param>
         /// <param name="e">The <see cref="EventArgs"/> instance containing the event data.</param>
@@ -92,7 +98,7 @@ namespace Models.Functions
         private void OnSimulationCommencing(object sender, EventArgs e)
         {
             currentValue = StartValue.Value();
-            pPhase = plant.FindDescendant<IParallelPhase>(ParallelPhaseName);
+            pPhase = Node.FindChild<IParallelPhase>(ParallelPhaseName, relativeTo: plant as INodeModel, recurse: true);
         }
     }
 }

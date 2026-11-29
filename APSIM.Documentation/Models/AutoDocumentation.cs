@@ -1,6 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
-using APSIM.Shared.Documentation;
+using APSIM.Documentation.Tag;
 using Models;
 using Models.Core;
 using Models.Functions;
@@ -20,6 +20,9 @@ using Models.Soils.Nutrients;
 using APSIM.Documentation.Bibliography;
 using ModelsMap = Models.Map;
 using APSIM.Core;
+using System.IO;
+using System.Linq;
+using APSIM.Shared.Utilities;
 
 namespace APSIM.Documentation.Models
 {
@@ -40,7 +43,7 @@ namespace APSIM.Documentation.Models
                 {typeof(PastureSpecies), typeof(DocPlant)},
                 {typeof(Sugarcane), typeof(DocPlant)},
                 {typeof(Clock), typeof(DocClock)},
-                {typeof(Simulation), typeof(DocGenericWithChildren)},
+                {typeof(Simulation), typeof(DocFolder)},
                 {typeof(CalculateCarbonFractionFromNConc), typeof(DocBiomassArbitrationFunction)},
                 {typeof(DeficitDemandFunction), typeof(DocBiomassArbitrationFunction)},
                 {typeof(MobilisationSupplyFunction), typeof(DocBiomassArbitrationFunction)},
@@ -55,12 +58,13 @@ namespace APSIM.Documentation.Models
                 {typeof(ModelsMap), typeof(DocMap)},
                 {typeof(BoundFunction), typeof(DocBoundFunction)},
                 {typeof(Memo), typeof(DocMemo)},
+                {typeof(M.Documentation), typeof(DocMemo)},
                 {typeof(Structure), typeof(DocStructure)},
                 {typeof(Folder),typeof(DocFolder)},
                 {typeof(LinearInterpolationFunction), typeof(DocLinearInterpolationFunction)},
                 {typeof(HeightFunction), typeof(DocFunction)},
                 {typeof(BudNumberFunction), typeof(DocFunction)},
-                {typeof(ZadokPMFWheat), typeof(DocZadokPMFWheat)},
+                {typeof(Zadok), typeof(DocZadok)},
                 {typeof(XYPairs), typeof(DocXYPairs)},
                 {typeof(VernalisationPhase), typeof(DocPhase)},
                 {typeof(SubDailyInterpolation), typeof(DocSubDailyInterpolation)},
@@ -81,9 +85,9 @@ namespace APSIM.Documentation.Models
                 {typeof(Nodule), typeof(DocNodule)},
                 {typeof(Leaf), typeof(DocLeaf)},
                 {typeof(Manager), typeof(DocManager)},
-                {typeof(Experiment), typeof(DocExperiment)},
+                {typeof(Experiment), typeof(DocFolder)},
                 {typeof(FrostSenescenceFunction), typeof(DocFrostSenescenceFunction)},
-                {typeof(RUEModel), typeof(DocGenericWithChildren)},
+                {typeof(RUEModel), typeof(DocGeneric)},
                 {typeof(LeafCohortParameters), typeof(DocLeafCohortParameters)},
                 {typeof(RUECO2Function), typeof(DocGenericWithChildren)},
                 {typeof(RootShapeSemiCircle), typeof(DocGenericWithChildren)},
@@ -108,6 +112,7 @@ namespace APSIM.Documentation.Models
                 {typeof(Simulations), typeof(DocSimulations)},
                 {typeof(M.Graph), typeof(DocGraph)},
                 {typeof(Nutrient), typeof(DocNutrient)},
+                {typeof(Group), typeof(DocGenericWithChildren)},
             };
             return documentMap;
         }
@@ -119,7 +124,6 @@ namespace APSIM.Documentation.Models
             List<ITag> newTags;
             newTags = AutoDocumentation.DocumentModel(model);
             newTags = DocumentationUtilities.CleanEmptySections(newTags);
-            newTags = DocumentationUtilities.AddHeader(model.Name, newTags);
             return newTags;
         }
 
@@ -133,7 +137,7 @@ namespace APSIM.Documentation.Models
 
             if (docType != null)
             {
-                object documentClass = Activator.CreateInstance(docType, new object[]{model});
+                object documentClass = Activator.CreateInstance(docType, new object[] { model });
                 newTags = (documentClass as DocGeneric).Document(0);
             }
             else if (docType == null && model as IFunction != null)
@@ -145,6 +149,31 @@ namespace APSIM.Documentation.Models
                 newTags = new DocGeneric(model).Document(0);
             }
             return newTags;
+        }
+        
+        /// <summary>Writes only the documentation header</summary>
+        /// <param name="model">The model to get documentation for.</param>
+        public static List<ITag> DocumentHeader(IModel model)
+        {
+            Simulations sims = null;
+            if (model is Simulations)
+                sims = model as Simulations;
+            else
+                model.Node.FindParent<Simulations>(recurse: true);
+
+            string rootPath = PathUtilities.GetAbsolutePath("%root%", null);
+            string filePath = PathUtilities.GetAbsolutePath(sims.FileName, null);
+
+            Section all = new Section(Path.GetFileNameWithoutExtension(sims.FileName),model);
+            foreach (IModel child in model.Node.FindChildren<Memo>())
+                all.Children.AddRange(AutoDocumentation.DocumentModel(child).ToList());
+
+            List<ITag> tags = new List<ITag>();
+            if (filePath.Contains(rootPath))
+                tags.Add(WebDocs.AddHeaderImageTag());
+            tags.Add(all);
+
+            return tags;
         }
     }
 

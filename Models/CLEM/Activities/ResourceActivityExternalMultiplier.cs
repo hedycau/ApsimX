@@ -1,5 +1,6 @@
 ﻿using Models.CLEM.Interfaces;
 using Models.CLEM.Resources;
+using Models.CLEM.Extras;
 using Models.Core;
 using Models.Core.Attributes;
 using System;
@@ -36,14 +37,6 @@ namespace Models.CLEM.Activities
         [GreaterThanEqualValue(0)]
         public double Multiplier { get; set; }
 
-        /// <summary>
-        /// Constructor for External multiplier
-        /// </summary>
-        public ResourceActivityExternalMultiplier()
-        {
-            base.ModelSummaryStyle = HTMLSummaryStyle.Filter;
-        }
-
         #region validation
         /// <inheritdoc/>
         public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
@@ -54,52 +47,12 @@ namespace Models.CLEM.Activities
 
             if (selectedResourceType is null)
             {
-                string[] memberNames = new string[] { "Selected resource" };
+                string[] memberNames = ["Selected resource"];
                 results.Add(new ValidationResult($"Unable to find the resource selected [r={ResourceTypeName}]", memberNames));
             }
             return results;
         }
 
-        #endregion
-
-
-        #region descriptive summary
-
-        /// <inheritdoc/>
-        public override string ModelSummary()
-        {
-            using (StringWriter htmlWriter = new StringWriter())
-            {
-                htmlWriter.Write("\r\n<div class=\"filter\">");
-                htmlWriter.Write(CLEMModel.DisplaySummaryValueSnippet(ResourceTypeName, "Resource not set", HTMLSummaryStyle.Resource));
-                htmlWriter.Write($" x ");
-                htmlWriter.Write(CLEMModel.DisplaySummaryValueSnippet(Multiplier, "Not set", HTMLSummaryStyle.Default, warnZero: true));
-                htmlWriter.Write("</div>");
-                if (!this.Enabled & !FormatForParentControl)
-                    htmlWriter.Write(" - DISABLED!");
-                return htmlWriter.ToString();
-            }
-        }
-
-        /// <inheritdoc/>
-        public override string ModelSummaryClosingTags()
-        {
-            return "</div>";
-        }
-
-        /// <inheritdoc/>
-        public override string ModelSummaryOpeningTags()
-        {
-            using (StringWriter htmlWriter = new StringWriter())
-            {
-                htmlWriter.Write("<div class=\"filtername\">");
-                htmlWriter.Write(this.Name);
-
-                htmlWriter.Write($"</div>");
-                htmlWriter.Write($"\r\n<div class=\"filterborder clearfix\" style=\"opacity: {SummaryOpacity(FormatForParentControl)}\">");
-                return htmlWriter.ToString();
-            }
-        }
         #endregion
     }
 }

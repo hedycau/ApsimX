@@ -1,4 +1,5 @@
-﻿using Models.CLEM.Interfaces;
+﻿using Models.CLEM.Extras;
+using Models.CLEM.Interfaces;
 using Models.Core;
 using Models.Core.Attributes;
 using Newtonsoft.Json;
@@ -17,6 +18,7 @@ namespace Models.CLEM.Resources
     [Description("This resource represents a product store (e.g. cotton)")]
     [Version(1, 0, 1, "")]
     [HelpUri(@"Content/Features/Resources/Products/ProductStoreType.htm")]
+    [MinimumTimeStepPermitted(TimeStepTypes.Daily)]
     public class ProductStoreType : CLEMResourceTypeBase, IResourceType, IResourceWithTransactionType
     {
         /// <summary>
@@ -35,8 +37,8 @@ namespace Models.CLEM.Resources
         /// <summary>
         /// Current amount of this resource
         /// </summary>
-        public double Amount { get { return amount; } }
-        double amount { get { return roundedAmount; } set { roundedAmount = Math.Round(value, 9); } }
+        public double Amount { get { return AmountRounded; } }
+        double AmountRounded { get { return roundedAmount; } set { roundedAmount = Math.Round(value, 9); } }
         [NonSerialized]
         private double roundedAmount;
 
@@ -46,20 +48,9 @@ namespace Models.CLEM.Resources
         [EventSubscribe("CLEMInitialiseResource")]
         private void OnCLEMInitialiseResource(object sender, EventArgs e)
         {
-            this.amount = 0;
+            this.AmountRounded = 0;
             if (StartingAmount > 0)
-                Add(StartingAmount, null, null, "Starting value");
-        }
-
-        /// <summary>
-        /// Total value of resource
-        /// </summary>
-        public double? Value
-        {
-            get
-            {
-                return Price(PurchaseOrSalePricingStyleType.Sale)?.CalculateValue(Amount);
-            }
+                AddToResource(StartingAmount, null, null, "Starting value");
         }
 
         #region transactions
@@ -71,24 +62,17 @@ namespace Models.CLEM.Resources
         /// <param name="activity">Name of activity adding resource</param>
         /// <param name="relatesToResource"></param>
         /// <param name="category"></param>
-        public new void Add(object resourceAmount, CLEMModel activity, string relatesToResource, string category)
+        public new void AddToResource(object resourceAmount, CLEMModel activity, string relatesToResource, string category)
         {
-            double amountAdded;
-            switch (resourceAmount)
+            var amountAdded = resourceAmount switch
             {
-                case FoodResourcePacket _:
-                    amountAdded = (resourceAmount as FoodResourcePacket).Amount;
-                    break;
-                case double _:
-                    amountAdded = (double)resourceAmount;
-                    break;
-                default:
-                    throw new Exception($"ResourceAmount object of type [{resourceAmount.GetType().Name}] is not supported in [r={Name}]");
-            }
-
+                FoodResourcePacket _ => (resourceAmount as FoodResourcePacket).Amount,
+                double _ => (double)resourceAmount,
+                _ => throw new Exception($"ResourceAmount object of type [{resourceAmount.GetType().Name}] is not supported in [r={Name}]"),
+            };
             if (amountAdded > 0)
             {
-                amount += amountAdded;
+                AmountRounded += amountAdded;
 
                 ReportTransaction(TransactionType.Gain, amountAdded, activity, relatesToResource, category, this);
             }
@@ -98,7 +82,7 @@ namespace Models.CLEM.Resources
         /// Remove from finance type store
         /// </summary>
         /// <param name="request">Resource request class with details.</param>
-        public new void Remove(ResourceRequest request)
+        public new void RemoveFromResource(ResourceRequest request)
         {
             if (request.Required == 0)
                 return;
@@ -110,11 +94,11 @@ namespace Models.CLEM.Resources
             // avoid taking too much
             double amountRemoved = request.Required;
             amountRemoved = Math.Min(this.Amount, amountRemoved);
-            this.amount -= amountRemoved;
+            this.AmountRounded -= amountRemoved;
 
             // send to market if needed
             if (request.MarketTransactionMultiplier > 0 && EquivalentMarketStore != null)
-                (EquivalentMarketStore as ProductStoreType).Add(amountRemoved * request.MarketTransactionMultiplier, request.ActivityModel, this.NameWithParent, "Farm sales");
+                (EquivalentMarketStore as ProductStoreType).AddToResource(amountRemoved * request.MarketTransactionMultiplier, request.ActivityModel, this.NameWithParent, "Farm sales");
 
             request.Provided = amountRemoved;
             if (amountRemoved > 0)
@@ -129,26 +113,9 @@ namespace Models.CLEM.Resources
         /// <param name="newAmount"></param>
         public new void Set(double newAmount)
         {
-            amount = newAmount;
+            AmountRounded = newAmount;
         }
 
         #endregion
-
-        #region descriptive summary
-
-        /// <inheritdoc/>
-        public override string ModelSummary()
-        {
-            string html = base.ModelSummary();
-
-            html += "\r\n<div class=\"activityentry\">";
-            if (StartingAmount > 0)
-                html += "There is <span class=\"setvalue\">" + this.StartingAmount.ToString("#.###") + "</span> at the start of the simulation.";
-            html += "\r\n</div>";
-            return html;
-        }
-
-        #endregion
-
     }
 }

@@ -1,4 +1,7 @@
-﻿using System;
+﻿using Models.CLEM.Extras;
+using Docker.DotNet.Models;
+using System;
+using Models.CLEM.Reporting;
 
 namespace Models.CLEM.Interfaces
 {
@@ -8,7 +11,7 @@ namespace Models.CLEM.Interfaces
     public interface IResourceWithTransactionType
     {
         /// <summary>
-        /// Resource transaction occured event handler
+        /// Resource transaction occurred event handler
         /// </summary>
         event EventHandler TransactionOccurred;
 

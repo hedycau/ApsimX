@@ -1,11 +1,18 @@
+using APSIM.Core;
 using APSIM.Numerics;
-using APSIM.Shared.Documentation.Extensions;
+using APSIM.Shared.Extensions;
 using APSIM.Shared.Utilities;
 using Newtonsoft.Json.Linq;
 using System.Globalization;
 using System.Reflection;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using System.Xml;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Newtonsoft.Json;
+using APSIM.Soils;
 
 namespace APSIM.Core;
 
@@ -15,7 +22,7 @@ namespace APSIM.Core;
 internal class Converter
 {
     /// <summary>Gets the latest .apsimx file format version.</summary>
-    public static int LatestVersion { get { return 197; } }
+    public static int LatestVersion { get { return 224; } }
 
     /// <summary>Converts a .apsimx string to the latest version.</summary>
     /// <param name="st">XML or JSON string to convert.</param>
@@ -61,7 +68,8 @@ internal class Converter
             int fileVersion = (int)returnData.Root["Version"];
 
             if (fileVersion > LatestVersion)
-                throw new Exception(string.Format("Unable to open file '{0}'. File version is greater than the latest file version. Has this file been opened in a more recent version of Apsim?", fileName));
+                throw new Exception(string.Format("Unable to open file '{0}'. This file has a version number of " + fileVersion.ToString() + " but the version of apsim trying to run it is " + LatestVersion.ToString() + ".  " +
+                    "Files can only be run on an equal or greater versions of apsim. Was this file previously opened in a more recent version of Apsim?", fileName));
 
             // Run converters if not at the latest version.
             while (fileVersion < toVersion)
@@ -804,7 +812,7 @@ internal class Converter
 
         // Get sample thickness and bulk density.
         var sampleThickness = sample["Thickness"].Values<double>().ToArray();
-        var sampleBD = SoilUtilities.MapConcentration(soilBD, soilThickness, sampleThickness, soilBD.Last(), true);
+        var sampleBD = Shared.Utilities.SoilUtilities.MapConcentration(soilBD, soilThickness, sampleThickness, soilBD.Last(), true);
 
         for (int i = 0; i < values.Count; i++)
             values[i] = values[i].Value<double>() * 100 / (sampleBD[i] * sampleThickness[i]);
@@ -857,7 +865,7 @@ internal class Converter
                     var analysisThickness = analysis["Thickness"].Values<double>().ToArray();
                     var sampleThickness = sample["Thickness"].Values<double>().ToArray();
                     var values = no3Values.Values<double>().ToArray();
-                    var mappedValues = SoilUtilities.MapConcentration(values, sampleThickness, analysisThickness, 1.0, true);
+                    var mappedValues = Shared.Utilities.SoilUtilities.MapConcentration(values, sampleThickness, analysisThickness, 1.0, true);
                     no3Values = new JArray(mappedValues);
 
                     // Move from sample to analysis
@@ -884,7 +892,7 @@ internal class Converter
                     var analysisThickness = analysis["Thickness"].Values<double>().ToArray();
                     var sampleThickness = sample["Thickness"].Values<double>().ToArray();
                     var values = nh4Values.Values<double>().ToArray();
-                    var mappedValues = SoilUtilities.MapConcentration(values, sampleThickness, analysisThickness, 0.2, true);
+                    var mappedValues = Shared.Utilities.SoilUtilities.MapConcentration(values, sampleThickness, analysisThickness, 0.2, true);
                     nh4Values = new JArray(mappedValues);
 
                     // Move from sample to analysis
@@ -1254,7 +1262,7 @@ internal class Converter
                     var values = chemical["ParticleSizeSand"].Values<double>().ToArray();
                     if (values.Length != chemicalThickness.Length)
                         Array.Resize(ref values, chemicalThickness.Length);
-                    var mappedValues = SoilUtilities.MapConcentration(values, chemicalThickness, physicalThickness, values.Last(), true);
+                    var mappedValues = Shared.Utilities.SoilUtilities.MapConcentration(values, chemicalThickness, physicalThickness, values.Last(), true);
                     physical["ParticleSizeSand"] = new JArray(mappedValues);
                 }
 
@@ -1263,7 +1271,7 @@ internal class Converter
                     var values = chemical["ParticleSizeSilt"].Values<double>().ToArray();
                     if (values.Length != chemicalThickness.Length)
                         Array.Resize(ref values, chemicalThickness.Length);
-                    var mappedValues = SoilUtilities.MapConcentration(values, chemicalThickness, physicalThickness, values.Last(), true);
+                    var mappedValues = Shared.Utilities.SoilUtilities.MapConcentration(values, chemicalThickness, physicalThickness, values.Last(), true);
                     physical["ParticleSizeSilt"] = new JArray(mappedValues);
                 }
 
@@ -1272,7 +1280,7 @@ internal class Converter
                     var values = chemical["ParticleSizeClay"].Values<double>().ToArray();
                     if (values.Length != chemicalThickness.Length)
                         Array.Resize(ref values, chemicalThickness.Length);
-                    var mappedValues = SoilUtilities.MapConcentration(values, chemicalThickness, physicalThickness, values.Last(), true);
+                    var mappedValues = Shared.Utilities.SoilUtilities.MapConcentration(values, chemicalThickness, physicalThickness, values.Last(), true);
                     physical["ParticleSizeClay"] = new JArray(mappedValues);
                 }
 
@@ -1287,7 +1295,7 @@ internal class Converter
                     }
                     if (values.Length != chemicalThickness.Length)
                         Array.Resize(ref values, chemicalThickness.Length);
-                    var mappedValues = SoilUtilities.MapConcentration(values, chemicalThickness, physicalThickness, values.Last(), true);
+                    var mappedValues = Shared.Utilities.SoilUtilities.MapConcentration(values, chemicalThickness, physicalThickness, values.Last(), true);
                     physical["Rocks"] = new JArray(mappedValues);
                 }
 
@@ -4626,11 +4634,11 @@ internal class Converter
                     if (thicknessToReturn != null)
                     {
                         if (units == "kgha")
-                            values = SoilUtilities.MapMass(values, valuesThickness,
+                            values = Shared.Utilities.SoilUtilities.MapMass(values, valuesThickness,
                                                            thicknessToReturn,
                                                            allowMissingValues: true);
                         else
-                            values = SoilUtilities.MapConcentration(values, valuesThickness,
+                            values = Shared.Utilities.SoilUtilities.MapConcentration(values, valuesThickness,
                                                                     thicknessToReturn,
                                                                     defaultValue,
                                                                     allowMissingValues: true);
@@ -6612,4 +6620,1603 @@ internal class Converter
         }
     }
 
+
+    /// <summary>Process a scope match. Used by converter below.</summary>
+    private static string ProcessScopeMatch(Match match, string pattern, ManagerConverter manager, ref List<Declaration> declarations, ref bool changed)
+    {
+        // convert remainder to args.
+        string remainder = "(" + match.Groups["remainder"].ToString();
+        int posCloseBracket = StringUtilities.FindMatchingClosingBracket(remainder, 0, '(', ')');
+        if (posCloseBracket == -1)
+        {
+            changed = false;
+            return match.Groups[0].ToString();
+        }
+        string args = remainder.Substring(1, posCloseBracket - 1);
+        remainder = remainder.Substring(posCloseBracket);
+
+        var decls = declarations;
+
+        // Add a private scope field if necessary.
+        if (declarations == null)
+            declarations = manager.GetDeclarations();
+        var scopeInstanceName = "Scope";
+        var scopeDeclaration = declarations.FirstOrDefault(decl => decl.TypeName == "Scope" || decl.TypeName == "IScope");
+        if (scopeDeclaration == null)
+        {
+            scopeDeclaration = new Declaration()
+            {
+                InstanceName = $"{scopeInstanceName} {{ private get; set; }}",
+                IsPrivate = false,
+                TypeName = "IScope"
+            };
+            declarations.Add(scopeDeclaration);
+        }
+        else
+        {
+            // Make sure the old type name isn't 'Scope'.
+            scopeDeclaration.TypeName = "IScope";
+
+            // If the scope has a [Link] attribute, remove it.
+            var scopeAttribute = scopeDeclaration.Attributes.Find(a => a == "[Link]");
+            if (scopeAttribute != null)
+                scopeDeclaration.Attributes.Remove(scopeAttribute);
+
+            scopeInstanceName = scopeDeclaration.InstanceName.Replace("{ private get; set; }", string.Empty);
+        }
+
+        scopeDeclaration.Attributes = ["[field:NonSerialized]"];
+
+        string relativeTo = match.Groups["relativeTo"].ToString().Trim();
+
+        // Look for a cast in relativeTo and remove it if found.
+        // RelativeTo can look like:
+        //      (RectangularZone)this.Parent.Parent.Parent.
+        //      (z as Zone).
+        string cast = null;
+        if (relativeTo != null && relativeTo.StartsWith('('))
+        {
+            int posEndCast = StringUtilities.FindMatchingClosingBracket(relativeTo, 0, '(', ')');
+            if (posEndCast != -1 && relativeTo[posEndCast + 1] != '.')
+            {
+                cast = relativeTo.Substring(0, posEndCast + 1);
+                relativeTo = relativeTo.Substring(posEndCast + 1);
+            }
+        }
+
+        // Process relativeTo.
+        if (relativeTo.EndsWith('.'))
+            relativeTo = relativeTo[..^1];
+        if (relativeTo == scopeInstanceName || string.IsNullOrEmpty(relativeTo))
+            relativeTo = null;
+
+        // Extract a generic type.
+        string typeName = match.Groups["type"].ToString();
+        if (typeName == string.Empty)
+            typeName = "<IModel>";
+
+        // Extract a method name.
+        string methodName = match.Groups["methodName"].ToString();
+        if (methodName == "FindInScope")
+            methodName = "Find";
+        if (methodName == "FindAllInScope")
+            methodName = "FindAll";
+
+        string prefix = match.Groups["prefix"].ToString();
+
+        string replacementString = $"{prefix} {cast} {scopeInstanceName}.{methodName}{typeName}({args}";
+        if (relativeTo != null && relativeTo != "this")
+        {
+            if (args != string.Empty)
+                replacementString += ", ";
+            replacementString += $"relativeTo: (INodeModel){relativeTo}";
+        }
+
+        replacementString += remainder;
+        return replacementString;
+    }
+
+    /// <summary>
+    /// Change manager scripts usage of Model.FindInScope, Model.FindAllInScope and the variants.
+    /// </summary>
+    /// <param name="root">The root JSON token.</param>
+    /// <param name="_">The name of the apsimx file.</param>
+    private static void UpgradeToVersion198(JObject root, string _)
+    {
+        foreach (var manager in JsonUtilities.ChildManagers(root))
+        {
+            // The strategy is to change the script class to implement a IScopeDependency and then call:
+            // scope.Find or scope.FindAll
+
+            // Change lines that look like:
+            //     RowZone = this.Parent.Parent.Parent.FindInScope("Row") as RectangularZone;
+            //     var allModels = leaf.FindAllInScope("Zone");
+            // to:
+            //     RowZone = scope.FindInScope<RectangularZone>("Row", relativeTo: this.Parent.Parent.Parent));
+            //     var allModels = scope.FindAll<IModel>("Zone", relativeTo: leaf);
+
+            // Add:
+            //     ': IScopeDependency to class definition
+            //     IScope scope;   if it doesn't already exist.
+            //     public void SetScope(IScope scope) => this.scope = scope;
+
+            // Examples for regex testing:
+            //     RowZone = this.Parent.Parent.Parent.FindInScope("Row") as RectangularZone;
+            //     Models.Report myReport = zone.FindInScope(ReportSpecificDates_Name) as Models.Report;
+            //     settlingWater = (PondWater)SettlingPond.FindInScope(\"PondWater\");
+            //     var myPaddock = FindInScope(currentPaddock) as Zone;
+            //     var myPaddock = FindInScope<Zone>(currentPaddock);
+            //
+            //     var allModels = FindAllInScope<Zone>(currentPaddock);
+            //     var allModels = leaf.FindAllInScope("Zone");
+            //     var allModels = FindAllInScope<Zone>();
+            //
+            //     myWaterBalances[ paddock ] = myPaddockZones[ paddock ].FindInScope("SoilWater") as WaterBalance;
+            //     AlleyZone = (RectangularZone)this.Parent.Parent.Parent.FindInScope(\"Alley\") as RectangularZone;
+            //     foreach (Zone zone in this.Parent.FindAllInScope<Zone>().OfType<IModel>().ToList())
+
+            List<Declaration> declarations = null;
+            string pattern = @"(?<prefix>=|in)+\w*(?<relativeTo>[\w\d\[\]\(\). ]*)\.*(?<methodName>FindInScope|FindAllInScope)(?<type>\<[\w\d]+\>)*\((?<remainder>.+)";
+            bool changed = false;
+            manager.ReplaceRegex(pattern, match =>
+            {
+                changed = true;
+                return ProcessScopeMatch(match, pattern, manager, ref declarations, ref changed);
+            });
+
+            if (changed)
+            {
+                manager.SetDeclarations(declarations);
+                if (!manager.GetUsingStatements().Contains("APSIM.Core"))
+                    manager.AddUsingStatement("APSIM.Core");
+                manager.Replace(": Model", ": Model, IScopeDependency");
+                manager.Save();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Change to IStructure use rather than IScope and ILocator in manager scripts
+    /// </summary>
+    /// <param name="root">The root JSON token.</param>
+    /// <param name="_">The name of the apsimx file.</param>
+    private static void UpgradeToVersion199(JObject root, string _)
+    {
+        foreach (var manager in JsonUtilities.ChildManagers(root))
+        {
+            bool changed1 = manager.Replace(", ILocatorDependency", string.Empty);
+            bool changed2 = manager.Replace(", IScopeDependency", string.Empty);
+
+            if (changed1 || changed2)
+            {
+                manager.Replace(": Model", ": Model, IStructureDependency");
+
+                var declarations = manager.GetDeclarations();
+
+                // Find existing locator and/or scope delcarations and remove them.
+                var locator = declarations.Find(d => d.TypeName == "ILocator");
+                var scope = declarations.Find(d => d.TypeName == "IScope");
+                if (locator != null)
+                    declarations.Remove(locator);
+                if (scope != null)
+                    declarations.Remove(scope);
+
+                // Find usage of old scope and locator and change them to new structure instance.
+                string[] patterns = ["scope.", "scope .", "locator.", "locator ."];
+                foreach (string pattern in patterns)
+                    manager.Replace(pattern, "Structure."); // Replace all locator usage with structure.
+
+                // Remove old IScope lines added in previous converter.
+                manager.Replace("[field:NonSerialized]", string.Empty);
+                manager.Replace("public IScope Scope { private get; set; }", string.Empty);
+                manager.Replace("public void SetLocator(ILocator locator) => this.locator = locator;", string.Empty);
+                manager.Replace("public void SetScope(IScope scope) => this.scope = scope;", string.Empty);
+
+                // Change old calls to Structure.Add to give it the namespace so it doesn't clash with new Structure member.
+                // Need to temporarily rename string to a temp string and then back again. Can't do it in one line because
+                // 'Structure.Add' appears in replacement string and it will endlessly keep applying the replacement.
+                manager.Replace("Structure.Add", "##StructAdd##");
+                manager.Replace("##StructAdd##", "Models.Core.ApsimFile.Structure.Add");
+
+                // Add a structure declaration.
+                declarations.Add(new Declaration()
+                {
+                    InstanceName = $"Structure {{ private get; set; }}",
+                    IsPrivate = false,
+                    TypeName = "IStructure"
+                });
+                manager.SetDeclarations(declarations);
+                manager.Save();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Change all FindSibling, FindChild, FindChildren, FindDescendent, FindAncestor methods to
+    /// Structure.FindSibling, Structure.Child, Structure.FindChildren, Structure.Parent
+    /// </summary>
+    /// <param name="root">The root JSON token.</param>
+    /// <param name="_">The name of the apsimx file.</param>
+    private static void UpgradeToVersion200(JObject root, string _)
+    {
+        // The strategy is to add a IStructureDependency to a manager script if any of
+        //      FindSibling, FindChild, FindChildren, FindDescendent, FindAncestor
+        // is called. Then change the calls to their Structure equivalent.
+
+        foreach (var manager in JsonUtilities.ChildManagers(root))
+        {
+            List<Declaration> declarations = null;
+            string pattern = @"(?<relativeTo>[\w\d\[\].]*|\([\w\d\[\]\.]*\s*as\s*[\w\d.]*\)\.)\.*(?<methodName>FindChild|FindSibling|FindDescendant|FindAncestor|FindAllSiblings|FindAllChildren|FindAllDescendants|FindAllAncestors)(?<type>\<[\w\d\.]+\>)*\((?<remainder>.+)";
+            bool changed = false;
+            manager.ReplaceRegex(pattern, match =>
+            {
+                changed = true;
+                // convert remainder to args.
+                string remainder = "(" + match.Groups["remainder"].ToString();
+                int posCloseBracket = StringUtilities.FindMatchingClosingBracket(remainder, 0, '(', ')');
+                if (posCloseBracket == -1)
+                {
+                    changed = false;
+                    return match.Groups[0].ToString();
+                }
+                string args = remainder.Substring(1, posCloseBracket - 1);
+                remainder = remainder.Substring(posCloseBracket);
+
+                var decls = declarations;
+                if (declarations == null)
+                    declarations = manager.GetDeclarations();
+
+                // Add a private structure property if necessary.
+                var structureDeclaration = declarations.FirstOrDefault(decl => decl.TypeName == "IStructure");
+                if (structureDeclaration == null)
+                {
+                    structureDeclaration = new Declaration()
+                    {
+                        InstanceName = "Structure { private get; set; }",
+                        IsPrivate = false,
+                        TypeName = "IStructure"
+                    };
+                    declarations.Add(structureDeclaration);
+                }
+                structureDeclaration.Attributes = ["[field:NonSerialized]"];
+
+                string relativeTo = match.Groups["relativeTo"].ToString().Trim();
+
+                // Look for a cast in relativeTo and remove it if found.
+                // RelativeTo can look like:
+                //      (RectangularZone)this.Parent.Parent.Parent.
+                //      (z as Zone).
+                string cast = null;
+                if (relativeTo != null && relativeTo.StartsWith('('))
+                {
+                    int posEndCast = StringUtilities.FindMatchingClosingBracket(relativeTo, 0, '(', ')');
+                    if (posEndCast != -1 && relativeTo[posEndCast + 1] != '.')
+                    {
+                        cast = relativeTo.Substring(0, posEndCast + 1);
+                        relativeTo = relativeTo.Substring(posEndCast + 1);
+                    }
+                }
+
+                // Process relativeTo.
+                if (relativeTo.EndsWith('.'))
+                    relativeTo = relativeTo[..^1];
+                if (relativeTo == string.Empty)
+                    relativeTo = null;
+
+                // Extract a generic type.
+                string typeName = match.Groups["type"].ToString();
+                if (typeName == string.Empty)
+                    typeName = "<IModel>";
+
+                // Extract a method name and map to new name.
+                string[] recursiveMethods = ["FindDescendant", "FindAncestor", "FindAllDescendants", "FindAllAncestors", "FindAllChildren"];
+                string methodName = match.Groups["methodName"].ToString();
+                bool addRecurseArgument = recursiveMethods.Contains(methodName);
+                if (methodName == "FindDescendant")
+                    methodName = "FindChild";
+                if (methodName == "FindAncestor")
+                    methodName = "FindParent";
+                if (methodName == "FindAllSiblings")
+                    methodName = "FindSiblings";
+                if (methodName == "FindAllDescendants")
+                    methodName = "FindChildren";
+                if (methodName == "FindAllAncestors")
+                    methodName = "FindParents";
+                if (methodName == "FindAllChildren")
+                    methodName = "FindChildren";
+
+                if (addRecurseArgument)
+                {
+                    if (args.Trim().Length > 0)
+                        args += ", ";
+                    args += "recurse: true";
+                }
+
+                if (relativeTo != null && relativeTo != "this")
+                {
+                    if (args.Trim().Length > 0)
+                        args += ", ";
+                    args += $"relativeTo: (INodeModel){relativeTo}";
+                }
+
+                string prefix = match.Groups["prefix"].ToString();
+                string replacementString = $"{prefix} {cast} Structure.{methodName}{typeName}({args}";
+
+                replacementString += remainder;
+                return replacementString;
+            });
+
+            if (changed)
+            {
+                manager.SetDeclarations(declarations);
+
+                // Remove all IStructure properties without a [field:NonSerialized] attribute. A previous converter did this.
+                int posIStructure = 0;
+                while ((posIStructure = manager.FindString("IStructure ", posIStructure)) != -1)
+                {
+                    int posFieldNonSerialize = manager.FindString("[field:NonSerialized]");
+                    if (posFieldNonSerialize == -1 || posFieldNonSerialize != posIStructure - 1)
+                        manager.SetLineContents(posIStructure, string.Empty);
+                    posIStructure++;
+                }
+
+                if (!manager.GetUsingStatements().Contains("APSIM.Core"))
+                    manager.AddUsingStatement("APSIM.Core");
+                if (manager.FindString(", IStructureDependency") == -1)
+                    manager.Replace(": Model", ": Model, IStructureDependency");
+                manager.Save();
+            }
+        }
+
+        // Due to a previous defect (https://github.com/APSIMInitiative/ApsimX/issues/10298), we need
+        // to remove any Structure and Leaf components under Plant. They are [Links] and shouldn't have
+        // been serialised to the .apsimx file. NOTE: The child models won't be deleted.
+        // Because Plant and Leaf now have a 'Structure' and a 'structure' member, the deserialisation tries
+        // to deserialise a PMF.Structure into a APSIM.Core.Structure.
+        foreach (var plant in JsonUtilities.ChildrenOfType(root, "Plant"))
+        {
+            plant.Remove("structure");
+            plant.Remove("Leaf");
+        }
+    }
+
+
+    /// <summary>
+    /// For SimpleGrazing, create new parameter FractionOfDungUrineOffPaddock = 1-FractionDefoliatedBiomassToSoil
+    /// </summary>
+    /// <param name="root">The root JSON token.</param>
+    /// <param name="_">The name of the apsimx file.</param>
+    private static void UpgradeToVersion201(JObject root, string _)
+    {
+        foreach (var simpleGrazing in JsonUtilities.ChildrenOfType(root, "SimpleGrazing"))
+        {
+            var fractionDefoliatedBiomassToSoil = simpleGrazing["FractionDefoliatedBiomassToSoil"] as JArray;
+            if (fractionDefoliatedBiomassToSoil != null)
+            {
+                for (int i = 0; i < fractionDefoliatedBiomassToSoil.Count; i++)
+                    fractionDefoliatedBiomassToSoil[i] = 1 - fractionDefoliatedBiomassToSoil[i].Value<double>();
+                simpleGrazing["FractionIntakeNToAnimal"] = new JArray(fractionDefoliatedBiomassToSoil);
+            }
+
+            var fractionDefoliatedNToSoil = simpleGrazing["FractionDefoliatedNToSoil"] as JArray;
+            if (fractionDefoliatedNToSoil != null)
+            {
+                for (int i = 0; i < fractionDefoliatedNToSoil.Count; i++)
+                    fractionDefoliatedNToSoil[i] = Math.Round(1 - fractionDefoliatedNToSoil[i].Value<double>(), 3);
+                simpleGrazing["FractionOfDungUrineOffPaddock"] = new JArray(fractionDefoliatedNToSoil);
+            }
+
+        }
+    }
+
+    /// <summary>
+    /// Ensure that when IStructure is stored in Manager scripts as a field, it is marked [NonSerialized]
+    /// </summary>
+    /// <param name="root">The root JSON token.</param>
+    /// <param name="_">The name of the apsimx file.</param>
+    private static void UpgradeToVersion202(JObject root, string _)
+    {
+
+        foreach (var manager in JsonUtilities.ChildManagers(root))
+        {
+            bool isChanged = manager.Replace("[field:NonSerialized]", string.Empty);
+            if (isChanged)
+                manager.Save();
+        }
+    }
+
+
+    /// <summary>
+    /// Change KS of zero or NaNs to null.
+    /// </summary>
+    /// <param name="root">The root JSON token.</param>
+    /// <param name="_">The name of the apsimx file.</param>
+    private static void UpgradeToVersion203(JObject root, string _)
+    {
+        foreach (var soil in JsonUtilities.ChildrenRecursively(root, "Soil"))
+        {
+            var physical = JsonUtilities.ChildWithName(soil, "Physical");
+
+            if (physical != null)
+            {
+                if (physical["KS"] != null)
+                {
+                    if (physical["KS"].Any())
+                    {
+                        var values = physical["KS"].Values<double>().ToArray();
+                        bool allZeroOrNaN = values.All(x => x == 0 || double.IsNaN(x));
+                        if (allZeroOrNaN) physical["KS"] = null; // set to null if all values are zero or NaN
+                    }
+                }
+            }
+        }
+
+    }
+
+    /// <summary>
+    /// Replace SetEmergenceDate and SetGerminationDate methods with generic SetPhaseCompletionDate method
+    /// </summary>
+    /// <param name="root">The root JSON token.</param>
+    /// <param name="_">The name of the apsimx file.</param>
+    private static void UpgradeToVersion204(JObject root, string _)
+    {
+        Dictionary<string, Dictionary<string, string>> repDict = new Dictionary<string, Dictionary<string, string>>();
+        repDict["Germination"] = new Dictionary<string, string>
+        {
+            {"findPattern", @"Phenology\.SetGerminationDate\(\s*((?>[^()]+|\((?<DEPTH>)|\)(?<-DEPTH>))*(?(DEPTH)(?!)))\s*\);" },
+            {"replacePattern", @"Phenology.SetPhaseCompletionDate($1,""Germinating"");" }
+        };
+        repDict["Emergence"] = new Dictionary<string, string>
+        {
+            {"findPattern", @"Phenology\.SetEmergenceDate\(\s*((?>[^()]+|\((?<DEPTH>)|\)(?<-DEPTH>))*(?(DEPTH)(?!)))\s*\);" },
+            {"replacePattern", @"Phenology.SetPhaseCompletionDate($1,""Emerging"");" }
+        };
+
+        foreach (Dictionary<string, string> stage in repDict.Values)
+        {
+
+            foreach (var manager in JsonUtilities.ChildManagers(root))
+            {
+                manager.ReplaceRegex(stage["findPattern"], stage["replacePattern"], RegexOptions.IgnoreCase);
+                manager.Save();
+            }
+
+            foreach (var operations in JsonUtilities.ChildrenOfType(root, "Operations"))
+            {
+                var operation = operations["OperationsList"];
+                if (operation != null && operation.HasValues)
+                {
+                    for (int i = 0; i < operation.Count(); i++)
+                    {
+                        var specification = operation[i]["Action"];
+                        if (!String.IsNullOrEmpty(specification.ToString()))
+                        {
+                            var specificationString = specification.ToString();
+                            specificationString = Regex.Replace(specificationString, stage["findPattern"], stage["replacePattern"], RegexOptions.IgnoreCase);
+                            operation[i]["Action"] = specificationString;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Searches for managers that may have been impacted by a bug from upgrade to 200, and tries to fix this bug if any are encountered.
+    /// Looks for a parenthetic 'as' cast followed by a Structure... invocation, and moves the as cast to the relativeTo argument, with
+    /// an additional appropriate cast that was intended to be added in UpgradeToVersion200.
+    ///
+    /// For instance, the text
+    /// <code>(Physical as Model) Structure.FindChild&lt;SoilCrop&gt;(recursive: true);</code>
+    /// should be changed to
+    /// <code>Structure.FindChild&lt;SoilCrop&gt;(recursive: true, relativeTo: (INodeModel)(Physical as Model));</code>
+    /// </summary>
+    /// <remarks>
+    /// The pattern that we match against here is strictly invalid code (two expressions), so this shouldn't impact any working script.
+    /// </remarks>
+    /// <param name="root">Root json object.</param>
+    /// <param name="_">Unused filename.</param>
+    private static void UpgradeToVersion205(JObject root, string _)
+    {
+        const string pattern =
+            @"(?<cast>\([\[\]\w\d\.]+\s+as\s+[\w\d\.]+\))\s+" +
+            // NOTE: The type argument below is guaranteed to exist from upgrade to 200 (default an IModel).
+            @"(?<invocation>Structure\.\w+<[\w\d\.]+>)" +
+            @"(?<args>\(.*\))";
+        foreach (var manager in JsonUtilities.ChildManagers(root))
+        {
+            var changed = false;
+            manager.ReplaceRegex(pattern, match =>
+            {
+                changed = true;
+                var cast = "(INodeModel)" + match.Groups["cast"].ToString();
+                var args = match.Groups["args"].ToString();
+                var optionalComma = args.Where(char.IsLetterOrDigit).Any() ? ", " : "";
+                var idx = StringUtilities.FindMatchingClosingBracket(args, 0, '(', ')');
+                var newArgs = $"{args[..idx]}{optionalComma}relativeTo: {cast}{args[idx..]}";
+                return match.Groups["invocation"] + newArgs;
+            });
+            if (changed)
+                manager.Save();
+        }
+    }
+
+    /// <summary>
+    /// Replaces SetEmergenceDate and SetGerminationDate methods that may have been missed by the previous UpgradeTo204.
+    /// </summary>
+    /// <param name="root">Root json object.</param>
+    /// <param name="_">Unused filename.</param>
+    private static void UpgradeToVersion206(JObject root, string _)
+    {
+        var emergingArg = SyntaxFactory.Argument(
+            SyntaxFactory.LiteralExpression(
+                SyntaxKind.StringLiteralExpression,
+                SyntaxFactory.Literal("Emerging")
+            )
+        );
+        var germinatingArg = SyntaxFactory.Argument(
+            SyntaxFactory.LiteralExpression(
+                SyntaxKind.StringLiteralExpression,
+                SyntaxFactory.Literal("Germinating")
+            )
+        );
+        var newName = SyntaxFactory.IdentifierName("SetPhaseCompletionDate");
+
+        foreach (var manager in JsonUtilities.ChildManagers(root).Where(mgr => !mgr.IsEmpty))
+        {
+            var managerRoot = CSharpSyntaxTree.ParseText(manager.ToString()).GetRoot();
+            var newRoot = managerRoot.ReplaceNodes(
+                managerRoot
+                    .DescendantNodes()
+                    .OfType<InvocationExpressionSyntax>()
+                    .Where(
+                        node =>
+                        {
+                            if (node.Expression is MemberAccessExpressionSyntax ma)
+                            {
+                                var name = ma.Name.ToFullString();
+                                return name == "SetEmergenceDate" || name == "SetGerminationDate";
+                            }
+                            return false;
+                        }
+                    ),
+                (old, _) =>
+                {
+                    var ma = old.Expression as MemberAccessExpressionSyntax;
+                    var newLastArg = ma.Name.ToFullString() == "SetEmergenceDate" ? emergingArg : germinatingArg;
+                    return SyntaxFactory.InvocationExpression(ma.WithName(newName), old.ArgumentList.AddArguments(newLastArg));
+                }
+            );
+
+            if (!managerRoot.IsEquivalentTo(newRoot))
+            {
+                manager.Read(newRoot.ToFullString());
+                manager.Save();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Finds NDVI models that have been implemented in a manager, gets their parameters, replaces the manager with a compiled model and puts the correct parameters onto it.
+    /// <param name="root">Root json object.</param>
+    /// <param name="_">Unused filename.</param>
+    private static void UpgradeToVersion207(JObject root, string _)
+    {
+        // loop through all managers and replace with NDVI model if appropriate
+        foreach (JObject manager in JsonUtilities.ChildrenRecursively(root, "Manager"))
+        {
+            if (manager["Name"].ToString() == "NDVIModel")
+            {
+                //Extract NDVI model parameters from scropt
+                var parameters = manager["Parameters"] as JArray;
+                var paramDict = new Dictionary<string, double>();
+
+                if (parameters != null)
+                {
+                    foreach (var p in parameters.OfType<JObject>())
+                    {
+                        string key = p["Key"].ToString();
+                        if (key != null && double.TryParse(p["Value"].ToString(), out double val))
+                            paramDict[key] = val;
+                    }
+                }
+
+                // Build replacement Spectral model
+                var newModel = new JObject
+                {
+                    ["$type"] = "Models.Sensor.Spectral, Models",
+                    ["Name"] = "Spectral",
+                    ["DrySoilNDVI"] = paramDict.GetValueOrDefault("DrySoilNDVI", 0.0),
+                    ["WetSoilNDVI"] = paramDict.GetValueOrDefault("WetSoilNDVI", 0.0),
+                    ["GreenCropNDVI"] = paramDict.GetValueOrDefault("GreenCropNDVI", 0.0),
+                    ["DeadCropNDVI"] = paramDict.GetValueOrDefault("DeadCropNDVI", 0.0),
+                    ["NDVI"] = 0.0,
+                    ["ResourceName"] = null,
+                    ["Children"] = new JArray(),
+                    ["Enabled"] = true,
+                    ["ReadOnly"] = false
+                };
+
+                //Remove manager model and add Specteral model to parent
+                JObject parent = JsonUtilities.Parent(manager) as JObject;
+                JsonUtilities.RemoveChild(parent, "NDVIModel");
+                JsonUtilities.AddChild(parent, newModel);
+            }
+        }
+
+        // Change report variables.
+        foreach (var report in JsonUtilities.ChildrenOfType(root, "Report"))
+            JsonUtilities.SearchReplaceReportVariableNames(report, "[NDVIModel].Script.NDVI", "[Spectral].NDVI", caseSensitive: false);
+
+        // Change graph variables.
+        foreach (var graph in JsonUtilities.ChildrenOfType(root, "Graph"))
+            JsonUtilities.SearchReplaceGraphVariableNames(graph, "NDVIModel.Script.NDVI", "Spectral.NDVI");
+    }
+
+    /// <summary>
+    /// Change manager scripts:
+    ///      Models.Core.ApsimFile.Structure.Add(newZone, simulation);
+    /// to
+    ///      simulation.Node.AddChild(newZone);
+    /// and remove:   using Models.Core.ApsimFile;
+    /// <param name="root">Root json object.</param>
+    /// <param name="_">Unused filename.</param>
+    private static void UpgradeToVersion208(JObject root, string _)
+    {
+        const string pattern =
+            @"Models\.Core\.ApsimFile\.Structure\.Add\((?<arg1>[\w\d_]+),\s*(?<arg2>[\w\d_]+)\)";
+        foreach (var manager in JsonUtilities.ChildManagers(root))
+        {
+            var changed = false;
+            manager.ReplaceRegex(pattern, match =>
+            {
+                changed = true;
+
+                string arg1 = match.Groups["arg1"].ToString();
+                string arg2 = match.Groups["arg2"].ToString();
+                return $"{arg2}.Node.AddChild({arg1})";
+            });
+            if (changed)
+                manager.Save();
+            if (manager.Replace("using Models.Core.ApsimFile;", ""))
+                manager.Save();
+        }
+    }
+
+    /// <summary>
+    /// Change bibliography references to use [text][#reference] syntax
+    /// Update <sup></sup> and <sub></sub> tags to use ^^ and ~~ syntax
+    /// Replace a hrefs with [text](url) syntax
+    /// <param name="root">Root json object.</param>
+    /// <param name="_">Unused filename.</param>
+    private static void UpgradeToVersion209(JObject root, string _)
+    {
+        List<JObject> iTexts = JsonUtilities.ChildrenRecursively(root, "Memo");
+        iTexts.AddRange(JsonUtilities.ChildrenRecursively(root, "Documentation"));
+
+        foreach (JObject iText in iTexts)
+        {
+            string text = iText["Text"].ToString();
+            text = text.Replace("<sup>", "^");
+            text = text.Replace("</sup>", "^");
+            text = text.Replace("<sub>", "~");
+            text = text.Replace("</sub>", "~");
+
+            Regex regex = new Regex(@"\[([^\#\]]+)\](?!\()");
+            MatchCollection matches = regex.Matches(text);
+            int offset = 0;
+            foreach (Match match in matches)
+            {
+                string value = match.Groups[0].Value;
+                string reference = match.Groups[1].Value;
+                string newSyntax = $"[#{reference}]";
+                text = text.Remove(match.Index + offset, value.Length);
+                text = text.Insert(match.Index + offset, newSyntax);
+                offset += newSyntax.Length - value.Length;
+            }
+
+            regex = new Regex(@"<a href=""?([^\s<>]+)"">([^<>]+)<\/a>");
+            matches = regex.Matches(text);
+            foreach (Match match in matches)
+            {
+                string value = match.Groups[0].Value;
+                string url = match.Groups[1].Value;
+                string contents = match.Groups[2].Value;
+                if (!url.StartsWith("http"))
+                    url = "https://" + url;
+                text = text.Replace(value, $"[{contents}]({url})");
+            }
+
+            iText["Text"] = text;
+        }
+    }
+    /// <summary>
+    /// fix spelling mistake in reports with the term "kernal" instead of "kernel"
+    /// <param name="root">Root json object.</param>
+    /// <param name="_">Unused filename.</param>
+    private static void UpgradeToVersion210(JObject root, string _)
+    {
+        // Change report variables.
+        foreach (var report in JsonUtilities.ChildrenOfType(root, "Report"))
+            JsonUtilities.SearchReplaceReportVariableNames(report, "[Wheat].Grain.NperKernal", "[Wheat].Grain.NperKernel", caseSensitive: false);
+
+        // Change graph variables.
+        foreach (var graph in JsonUtilities.ChildrenOfType(root, "Graph"))
+            JsonUtilities.SearchReplaceGraphVariableNames(graph, "Wheat.Grain.NperKernal", "Wheat.Grain.NperKernel");
+    }
+
+    /// <summary>
+    /// Combining ZadokPMF, ZadokPMFWheat and new ZadokPMFWinterCereal to all use the same comnbined Zadok class.
+    /// <param name="root">Root json object.</param>
+    /// <param name="_">Unused filename.</param>
+    private static void UpgradeToVersion211(JObject root, string _)
+    {
+        //used by both Zadoks
+        JObject xValue = new JObject()
+        {
+            ["$type"] = "Models.Functions.VariableReference, Models",
+            ["Name"] = "XValue",
+            ["VariableName"] = "[Phenology].Stage"
+        };
+
+        //children for PMF zadok
+        JObject VegetativePhasePMF = new JObject()
+        {
+            ["$type"] = "Models.Functions.VariableReference, Models",
+            ["Name"] = "VegetativePhaseFunction",
+            ["VariableName"] = "[Phenology].Zadok.VegetativePhaseCalculation"
+        };
+        JObject xyPairsPMF = new JObject()
+        {
+            ["$type"] = "Models.Functions.XYPairs, Models",
+            ["Name"] = "XYPairs",
+            ["X"] = new JArray(new double[] { 4.3, 4.9, 5.0, 6.0, 7.0, 8.0, 9.0 }),
+            ["Y"] = new JArray(new double[] { 30.0, 33, 39.0, 65.0, 71.0, 87.0, 90.0 })
+        };
+        JObject linearInterpPMF = new JObject()
+        {
+            ["$type"] = "Models.Functions.LinearInterpolationFunction, Models",
+            ["Name"] = "ZadokStageMapping",
+            ["Children"] = new JArray()
+        };
+        (linearInterpPMF["Children"] as JArray).Add(xyPairsPMF);
+        (linearInterpPMF["Children"] as JArray).Add(xValue);
+
+        //Replace all ZadokPMFs with new Zadok
+        List<JObject> zadokPMFs = JsonUtilities.ChildrenRecursively(root, "ZadokPMF");
+        foreach (JObject zadok in zadokPMFs)
+        {
+            zadok["$type"] = "Models.PMF.Phen.Zadok, Models";
+            (zadok["Children"] as JArray).Add(VegetativePhasePMF);
+            (zadok["Children"] as JArray).Add(linearInterpPMF);
+        }
+
+        //children for Wheat zadok
+        JObject xyPairsWheat = new JObject()
+        {
+            ["$type"] = "Models.Functions.XYPairs, Models",
+            ["Name"] = "XYPairs",
+            ["ResourceName"] = null,
+            ["X"] = new JArray(new double[] { 5.0, 5.99, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0 }),
+            ["Y"] = new JArray(new double[] { 30.0, 34, 39.0, 55.0, 65.0, 71.0, 87.0, 90.0 })
+        };
+        JObject linearInterpWheat = new JObject()
+        {
+            ["$type"] = "Models.Functions.LinearInterpolationFunction, Models",
+            ["Name"] = "ZadokStageMapping",
+            ["ResourceName"] = null,
+            ["Children"] = new JArray()
+        };
+        (linearInterpWheat["Children"] as JArray).Add(xyPairsWheat);
+        (linearInterpWheat["Children"] as JArray).Add(xValue);
+
+        JObject VegetativePhaseWheat = new JObject()
+        {
+            ["$type"] = "Models.Functions.VariableReference, Models",
+            ["Name"] = "VegetativePhaseFunction",
+            ["VariableName"] = "[Phenology].Zadok.VegetativePhaseCalculationWheat"
+        };
+
+        //Replace all ZadokPMFWheats with new Zadok
+        List<JObject> zadokPMFWheats = JsonUtilities.ChildrenRecursively(root, "ZadokPMFWheat");
+        foreach (JObject zadok in zadokPMFWheats)
+        {
+            zadok["$type"] = "Models.PMF.Phen.Zadok, Models";
+            (zadok["Children"] as JArray).Add(VegetativePhaseWheat);
+            (zadok["Children"] as JArray).Add(linearInterpWheat);
+        }
+
+        // Change report variables.
+        foreach (var report in JsonUtilities.ChildrenOfType(root, "Report"))
+        {
+            JsonUtilities.SearchReplaceReportVariableNames(report, "Phenology.ZadokPMF", "Phenology.Zadok", caseSensitive: false);
+            JsonUtilities.SearchReplaceReportVariableNames(report, "Phenology.ZadokPMFWheat", "Phenology.Zadok", caseSensitive: false);
+        }
+
+        // Change graph variables.
+        foreach (var graph in JsonUtilities.ChildrenOfType(root, "Graph"))
+        {
+            JsonUtilities.SearchReplaceGraphVariableNames(graph, "Phenology.ZadokPMF", "Phenology.Zadok");
+            JsonUtilities.SearchReplaceGraphVariableNames(graph, "Phenology.ZadokPMFWheat", "Phenology.Zadok");
+        }
+    }
+
+    /// <summary>
+    /// Adding child to BBCH nodes to define what calulation to use. Any BBCH
+    /// under a canola plant should use the Canola version, all others should
+    /// use the generic version.
+    /// <param name="root">Root json object.</param>
+    /// <param name="_">Unused filename.</param>
+    private static void UpgradeToVersion212(JObject root, string _)
+    {
+        //child for Generic BBCH
+        JObject bbchCalculation = new JObject()
+        {
+            ["$type"] = "Models.Functions.VariableReference, Models",
+            ["Name"] = "BBCHCalculationFunction",
+            ["VariableName"] = "[Phenology].BBCH.BBCHCalculation"
+        };
+
+        //child for Canola BBCH
+        JObject bbchCalculationCanola = new JObject()
+        {
+            ["$type"] = "Models.Functions.VariableReference, Models",
+            ["Name"] = "BBCHCalculationFunction",
+            ["VariableName"] = "[Phenology].BBCH.BBCHCalculationCanola"
+        };
+
+        //Add child to BBCH
+        List<JObject> bbchs = JsonUtilities.ChildrenRecursively(root, "BBCH");
+        foreach (JObject bbch in bbchs)
+        {
+            JObject plant = JsonUtilities.Ancestor(bbch, "IPlant");
+            if (plant != null && plant["Name"].ToString() == "Canola")
+                (bbch["Children"] as JArray).Add(bbchCalculationCanola);
+            else
+                (bbch["Children"] as JArray).Add(bbchCalculation);
+        }
+
+        //do the same for all BBCHCanola
+        bbchs = JsonUtilities.ChildrenRecursively(root, "BBCHCanola");
+        foreach (JObject bbch in bbchs)
+        {
+            bbch["$type"] = "Models.PMF.Phen.BBCH, Models";
+            (bbch["Children"] as JArray).Add(bbchCalculationCanola);
+        }
+    }
+
+    /// <summary>
+    /// Rename Maize Organ "Rachis" to "Cobb"
+    /// </summary>
+    /// <param name="root"></param>
+    /// <param name="fileName"></param>
+    private static void UpgradeToVersion213(JObject root, string fileName)
+    {
+        // Change reporting variables for Rachis
+        foreach (var report in JsonUtilities.ChildrenOfType(root, "Report"))
+        {
+            JsonUtilities.SearchReplaceReportVariableNames(report, "[Maize].Rachis.", "[Maize].Cob.");
+            JsonUtilities.SearchReplaceReportVariableNames(report, "[Maize].EarLive.", "[Maize].Ear.");
+        }
+        // Change graph variables for Rachis
+        foreach (var graph in JsonUtilities.ChildrenOfType(root, "Graph"))
+        {
+            JsonUtilities.SearchReplaceGraphVariableNames(graph, "Maize.Rachis.", "Maize.Cob.");
+            JsonUtilities.SearchReplaceGraphVariableNames(graph, "Maize.EarLive.", "Maize.Ear.");
+        }
+        // change biomass removal objects that mention Rachis
+        foreach (var OrganType in JsonUtilities.ChildrenOfType(root, "BiomassRemovalEvents"))
+        {
+            foreach (var fraction in OrganType["BiomassRemovalFractions"])
+            {
+                if (fraction["PlantName"].ToString().Equals("Maize", StringComparison.InvariantCultureIgnoreCase))
+                    if (fraction["OrganName"].ToString().Equals("Rachis", StringComparison.InvariantCultureIgnoreCase))
+                        fraction["OrganName"] = "Cob";
+            }
+        }
+    }
+
+    /// Fix some things in STRUM
+    /// <param name="root">Root json object.</param>
+    /// <param name="_">Unused filename.</param>
+    private static void UpgradeToVersion214(JObject root, string _)
+    {
+        // Find all StrumTreeInstance models in the JSON and update values
+        foreach (var model in root
+            .SelectTokens("$..[?(@.$type && @.$type =~ /StrumTreeInstance/i)]")
+            .OfType<JObject>())
+        {
+            // 1) Targeted fix: only the explicit property used to store the tree type.
+            var treeType = model["TreeType"] as JValue;
+            if (treeType != null &&
+                treeType.Type == JTokenType.String &&
+                string.Equals((string)treeType, "Ever green", StringComparison.OrdinalIgnoreCase))
+            {
+                model["TreeType"] = "Evergreen";
+            }
+        }
+
+        // 1) Define your replacements: substring -> replacement (partial matches allowed)
+        //    Examples (replace with your real renames):
+        var map = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            { "STRUM.Height.CanopyBaseHeight", "STRUM.Height.PrunedCanopyBaseHeight" },
+            { "[STRUM].Height.CanopyBaseHeight", "[STRUM].Height.PrunedCanopyBaseHeight" },
+            { "STRUM.Height.SeasonalGrowth", "STRUM.Height.SeasonalDepthGrowth" },
+            { "[STRUM].Height.SeasonalGrowth", "[STRUM].Height.SeasonalDepthGrowth" },
+            { "STRUM.CanopyBaseHeight", "STRUM.BaseHeight" },
+            { "[STRUM].CanopyBaseHeight", "[STRUM].BaseHeight" },
+            { "STRUM.Trunk.", "STRUM.Wood." },
+            { "[STRUM].Trunk.", "[STRUM].Wood." },
+        };
+
+        // 2) REPORT models (Models.Report.VariableNames, Models)
+        foreach (var report in JsonUtilities.ChildrenOfType(root, "Report"))
+        {
+            foreach (string key in map.Keys)
+            {
+                JsonUtilities.SearchReplaceReportVariableNames(report, key, map[key], caseSensitive: false);
+            }
+        }
+
+        // 3) GRAPH SERIES models (Models.Graph.Series, Models)
+        foreach (var graph in JsonUtilities.ChildrenOfType(root, "Graph"))
+        {
+            foreach (string key in map.Keys)
+            {
+                JsonUtilities.SearchReplaceGraphVariableNames(graph, key, map[key]);
+            }
+        }
+
+        // 4) rename trunk to wook in biomass removal events
+        foreach (var remove in JsonUtilities.ChildrenOfType(root, "BiomassRemovalEvents"))
+        {
+            if (remove["NameOfPlantToRemoveFrom"].ToString() == "STRUM")
+            {
+                JArray organs = remove["BiomassRemovalFractions"] as JArray;
+
+                foreach (JToken organ in organs)
+                {
+                    if (organ["OrganName"].ToString() == "Trunk")
+                    {
+                        organ["OrganName"] = "Wood";
+                    }
+                }
+            }
+        }
+
+        // 5) Manager script renames
+        foreach (var manager in JsonUtilities.ChildManagers(root))
+        {
+            foreach (string key in map.Keys)
+            {
+                var changed = manager.Replace(key, map[key]);
+                if (changed)
+                    manager.Save();
+            }
+        }
+
+        List<string> toRescale = new List<string> { "MaxRD",
+                                                    "MatureCanopyBaseHeight",
+                                                    "MaturePrunedCanopyBaseHeight",
+                                                    "MatureHeight",
+                                                    "MaturePrunedHeight",
+                                                    "MatureWidth",
+                                                    "MaturePrunedWidth" };
+
+        // 6. convert canopy and root dimensions from mm to m
+        foreach (var ScrumTreeInstance in JsonUtilities.ChildrenOfType(root, "StrumTreeInstance"))
+        {
+            foreach (string param in toRescale)
+            {
+
+                if (!ScrumTreeInstance.TryGetValue(param, out JToken token))
+                    continue;
+
+                if ((double)ScrumTreeInstance[param] > 100)
+                    ScrumTreeInstance[param] = (double)ScrumTreeInstance[param] / 1000;
+            }
+        }
+
+        string paramGroup = string.Join("|", toRescale.Select(Regex.Escape));
+        var regex = new Regex(
+            $@"^(?<prefix>\[Row\]\.[^\.]+\.({paramGroup})\s*=\s*)" +
+            @"(?<value>-?\d+(\.\d+)?)",
+            RegexOptions.Compiled);
+        foreach (var CompositeFactor in JsonUtilities.ChildrenOfType(root, "CompositeFactor"))
+        {
+
+            JArray specs = CompositeFactor["Specifications"] as JArray;
+            if (specs == null || specs.Count == 0)
+                continue;
+
+            for (int i = 0; i < specs.Count; i++)
+            {
+                if (specs[i].Type != JTokenType.String)
+                    continue;
+
+                string specText = specs[i].Value<string>();
+                specs[i] = regex.Replace(specText, match =>
+                {
+                    double value = double.Parse(
+                        match.Groups["value"].Value,
+                        CultureInfo.InvariantCulture);
+
+                    // Same guard as StrumTreeInstance
+                    if (value <= 100)
+                        return match.Value;
+
+                    double scaled = value / 1000.0;
+
+                    return match.Groups["prefix"].Value +
+                           scaled.ToString("G", CultureInfo.InvariantCulture);
+                });
+            }
+        }
+    }
+
+    /// <summary>
+    /// Makes StoreTypes in Stores property of Supplement into children instead.
+    /// Also updates stores report variables as well.
+    /// </summary>
+    /// <param name="root"></param>
+    /// <param name="fileName"></param>
+    private static void UpgradeToVersion215(JObject root, string fileName)
+    {
+        foreach (JObject supplement in JsonUtilities.ChildrenOfType(root, "Supplement"))
+        {
+            var stores = supplement["Stores"];
+            if (stores != null)
+            {
+                foreach (JObject store in stores.Cast<JObject>())
+                {
+                    // Fodder StoreTypes have historically been a hidden StoreType property of Supplement.
+                    // Now that they are children and not in a Stores property we only want them to exist
+                    // in memory and not be serialised to the .apsimx file. 
+                    string fodderStoreTypeName = "fodder";
+                    if (!store["Name"].ToString().Equals(fodderStoreTypeName, StringComparison.InvariantCultureIgnoreCase))
+                    {
+                        var newChildStore = new JObject
+                        {
+                            ["$type"] = store["$type"],
+                            ["Name"] = store["Name"],
+                            ["Stored"] = store["Stored"],
+                            ["IsRoughage"] = store["IsRoughage"],
+                            ["DMContent"] = store["DMContent"],
+                            ["DMD"] = store["DMD"],
+                            ["MEContent"] = store["MEContent"],
+                            ["CPConc"] = store["CPConc"],
+                            ["ProtDg"] = store["ProtDg"],
+                            ["PConc"] = store["PConc"],
+                            ["SConc"] = store["SConc"],
+                            ["EEConc"] = store["EEConc"],
+                            ["ADIP2CP"] = store["ADIP2CP"],
+                            ["AshAlk"] = store["AshAlk"],
+                            ["MaxPassage"] = store["MaxPassage"]
+                        };
+
+                        if (newChildStore["Name"].ToString().Contains(".5me"))
+                        {
+                            newChildStore["Name"] = newChildStore["Name"].ToString().Replace(".", "");
+                        }
+                        JObject supplementStoreParent = JsonUtilities.Parent(store) as JObject;
+                        JsonUtilities.AddChild(supplementStoreParent, newChildStore);
+                    }
+                }
+                supplement.Remove("Stores");
+            }
+        }
+
+        foreach (JObject operations in JsonUtilities.ChildrenOfType(root, "Operations"))
+        {
+            foreach (JObject operation in operations["OperationsList"])
+            {
+                // Remove period from supplement names in the Actions and 
+                // Line properties.
+                // The names of these supplements will be changed to above to a
+                // legal name as periods are not allowed.
+                if (operation["Action"] is JToken actionObject)
+                {
+                    if (actionObject.ToString().Contains(".5me"))
+                    {
+                        operation["Action"] = actionObject.ToString().Replace(".5me", "5me");
+                    }
+                }
+
+                if (operation["Line"] is JToken lineObject)
+                {
+                    if (lineObject.ToString().Contains(".5me"))
+                    {
+                        operation["Line"] = lineObject.ToString().Replace(".5me", "5me");
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// The 'address' of various model parameters has changed. User's cultivars should be kept synchronized.
+    /// </summary>
+    /// <param name="root">Root json token.</param>
+    /// <param name="name">File name.</param>
+    private static void UpgradeToVersion216(JObject root, string name)
+    {
+        List<(string, string)> maizeUpadtes =
+        [
+            ("[Grain].MaximumGrainsPerCob.FixedValue", "[Grain].MaximumGrainsPerCob.PotentialMaximumGrainsPerCob.FixedValue"),
+            ("[Structure].Phyllochron.Phyllochron", "[Structure].Phyllochron.BasePhyllochron.Phyllochron"),
+            ("[Leaf].Photosynthesis.FW.XYPairs", "[Leaf].Photosynthesis.FW.Deficient.XYPairs")
+        ];
+        List<(string, string)> soybeanUpdates =
+        [
+            ("[Grain].PotentialHarvestIndex", "[Grain].PotentialHarvestIndex.PotentialHarvestIndex"),
+            ("[Leaf].Photosynthesis.FW.XYPairs", "[Leaf].Photosynthesis.FW.Deficient.XYPairs"),
+            ("[Leaf].Phyllochron", "[Leaf].Phyllochron.Phyllochron")
+        ];
+        List<(string, string)> canolaUpdates =
+        [
+            ("[Leaf].Photosynthesis.FW.XYPairs", "[Leaf].Photosynthesis.FW.Deficient.XYPairs"),
+            ("[Leaf].SenescenceRate.Reproductive.Rate.Fraction.Modifier", "[Leaf].SenescenceRate.Reproductive.Rate.MaximumFunction.Fraction.Modifier"),
+            ("[Grain].MaximumPotentialGrainSize", "[Grain].MaximumPotentialGrainSize.GrainSize")
+        ];
+
+        foreach (var plant in JsonUtilities.ChildrenOfType(root, "Plant"))
+        {
+            var plantName = plant["Name"].Value<string>();
+            var updates = plantName switch
+            {
+                "Maize" => maizeUpadtes.Concat(maizeUpadtes.Select(u => (ReformatPath(u.Item1, plantName), u.Item2))),
+                "Soybean" => soybeanUpdates.Concat(soybeanUpdates.Select(u => (ReformatPath(u.Item1, plantName), u.Item2))),
+                "Canola" => canolaUpdates.Concat(canolaUpdates.Select(u => (ReformatPath(u.Item1, plantName), u.Item2))),
+                _ => []
+            };
+            if (updates.Any() && plant["ResourceName"].Value<string>() == plantName)
+            {
+                foreach (var cultivar in JsonUtilities.ChildrenOfType(plant, "Cultivar"))
+                {
+                    JsonUtilities.UpdateCultivarPaths(cultivar, updates);
+                }
+            }
+        }
+
+        // Not uncommon to see people write a cultivar path like it is a report entry. Want our path updates to hit both.
+        static string ReformatPath(string normalPath, string plant)
+        {
+            var parts = normalPath.Split(".");
+            var organ = parts[0][1..^1];
+            return string.Join('.', [$"[{plant}]", organ, .. parts[1..]]);
+        }
+    }
+
+    /// <summary>
+    /// Removes invalid character "/" in alias 
+    /// </summary>
+    /// <param name="root"></param>
+    /// <param name="fileName"></param>
+    private static void UpgradeToVersion217(JObject root, string fileName)
+    {
+        foreach (var report in JsonUtilities.ChildrenOfType(root, "Report"))
+        {
+            var variableNames = JsonUtilities.Values(report, "VariableNames");
+
+            if (variableNames == null || variableNames.Count == 0)
+                continue;
+            bool changed = false;
+
+            for (int i = 0; i < variableNames.Count; i++)
+            {
+                string reportVariable = variableNames[i];
+                // Only rewrite if BOTH patterns exist
+                if (reportVariable.Contains(" as "))
+                {
+                    if (!reportVariable.Contains("//"))
+                    {
+                        // Remove all invalid characters the variable expression
+                        int asIndex = reportVariable.IndexOf(" as ", StringComparison.Ordinal); // finds the exact position of " as "
+                        string expr = reportVariable.Substring(0, asIndex); // experssion before " as "
+                        string alias = reportVariable.Substring(asIndex + 4); // experssion includes " as "
+                        string cleanedAlias = new string(alias.Where(c => char.IsLetterOrDigit(c) || c == '_' || c == '.' || c == '@').ToArray()); // remove invalid characters in alias
+                        string rewritten = expr + " as " + cleanedAlias;
+                        if (!string.Equals(rewritten, reportVariable, StringComparison.Ordinal))
+                        {
+                            variableNames[i] = rewritten;
+                            changed = true;
+                        }
+                    }
+
+                }
+            }
+            if (changed)
+                JsonUtilities.SetValues(report, "VariableNames", variableNames);
+        }
+    }
+
+    /// Change CLEM to work with new custom time-step rather than months and method of handling age and dates
+    /// </summary>
+    /// <param name="root">The root JSON token.</param>
+    /// <param name="_">The name of the apsimx file.</param>
+    private static void UpgradeToVersion218(JObject root, string _)
+    {
+        Dictionary<string, string> searchReplaceStrings = new Dictionary<string, string>()
+            {
+                { "Models.CLEM.Resources.LabourAvailabilityItemMonthly", "Models.CLEM.Groupings.LabourAvailabilityGroupMonthly" },
+                { "Models.CLEM.Resources.LabourAvailabilityItem", "Models.CLEM.Groupings.LabourAvailabilityGroup" },
+            };
+
+        foreach (var item in searchReplaceStrings)
+            JsonUtilities.ReplaceChildModelType(root, item.Key, item.Value);
+
+        // replace all Grow24 with GrowPF
+
+        var rumCompUpdated = new Tuple<string, string, string>[]
+        {
+                    new ("Activities", "RuminantActivityGrow24", "RuminantActivityGrowPF"),
+                    new ("Resources", "RuminantParametersGrow24", "RuminantParametersGrowPF"),
+                    new ("Resources", "RuminantParametersGrow24CACRD", "RuminantParametersGrowPFCACRD"),
+                    new ("Resources", "RuminantParametersGrow24CD", "RuminantParametersGrowPFCD"),
+                    new ("Resources", "RuminantParametersGrow24CG", "RuminantParametersGrowPFCG"),
+                    new ("Resources", "RuminantParametersGrow24CI", "RuminantParametersGrowPFCI"),
+                    new ("Resources", "RuminantParametersGrow24CKCL", "RuminantParametersGrowPFCKCL"),
+                    new ("Resources", "RuminantParametersGrow24CM", "RuminantParametersGrowPFCM"),
+                    new ("Resources", "RuminantParametersGrow24CP", "RuminantParametersGrowPFCP"),
+                    new ("Resources", "RuminantParametersGrow24CW", "RuminantParametersGrowPFCW"),
+        };
+
+        foreach (var update in rumCompUpdated)
+        {
+            foreach (JObject rumComponent in JsonUtilities.ChildrenRecursively(root, $"Models.CLEM.{update.Item1}.{update.Item2}"))
+            {
+                rumComponent["$type"] = $"Models.CLEM.{update.Item1}.{update.Item3}, Models";
+            }
+        }
+
+        // Pseudocode plan:
+        // 1. Loop through each tuple in propertyUpdates (model type, property name).
+        // 2. For each tuple, find all nodes of the given model type in the JSON root.
+        // 3. For each node, check if the property exists and is not already an AgeSpecifier (i.e., not an object).
+        // 4. If so, replace the property value with a new AgeSpecifier object, using the existing value as input.
+        // 5. For "LabourType", multiply the value by 12 (years to months); otherwise, use the value as-is (already in months).
+
+        var propertyUpdates = new Tuple<string, string>[]
+        {
+                    new("RuminantActivityControlledMating", "MaximumAgeMating"),
+                    new("RuminantActivityWean", "WeaningAge"),
+                    new("RuminantActivityManage", "MaximumBreederAge"),
+                    new("RuminantActivityManage", "MaximumSireAge"),
+                    new("RuminantActivityManage", "MaleSellingAge"),
+                    new("RuminantActivityManage", "FemaleSellingAge"),
+                    new("ProductStoreTypeManure", "MaximumAge"),
+                    new("OtherAnimalsActivityBreed", "InitialAge")
+        };
+
+        foreach (var item in propertyUpdates)
+        {
+            foreach (var node in JsonUtilities.ChildrenOfType(root, item.Item1))
+            {
+                // Only update if AgeSpecifier is not already present
+                if (JsonUtilities.ChildrenOfType(node, "AgeSpecifier").Count == 0)
+                {
+                    var propValue = node[item.Item2];
+                    if (propValue is not null && propValue.Type.ToString() != "Object")
+                    {
+                        decimal value = node.Value<decimal>(item.Item2);
+                        if (item.Item1 == "LabourType")
+                            value *= 12;
+                        node[item.Item2] = JContainer.FromObject(createCLEMAgeSpecifier(value));   //(new Models.CLEM.AgeSpecifier(value));
+
+
+                    }
+                }
+            }
+        }
+
+        foreach (var node in JsonUtilities.ChildrenOfType(root, "RuminantTypeCohort"))
+        {
+            if (!node.Properties().Where(a => a.Name == "AgeDetails").Any())
+            {
+                decimal value = node.Value<decimal>("Age");
+                node.Add(new JProperty("AgeDetails", JContainer.FromObject(createCLEMAgeSpecifier(value))));   //JContainer.FromObject(new AgeSpecifier(node.Value<decimal>("Age")))));
+            }
+        }
+
+        foreach (var node in JsonUtilities.ChildrenOfType(root, "FilterByProperty").Where(a => a.GetValue("PropertyOfIndividual").ToString() == "Age"))
+        {
+            node["PropertyOfIndividual"] = "AgeInYears";
+            node["Value"] = JContainer.FromObject(node.Value<decimal>("Value") / 12.0m);
+        }
+
+        if (JsonUtilities.ChildrenOfType(root, "ZoneCLEM").Any())  // make sure there is a CLEM component before adding the CLEMEvents
+        {
+            foreach (JObject clk in JsonUtilities.ChildrenRecursively(root, "Clock"))
+            {
+                //check if child already has a CLEMEvents
+                if (JsonUtilities.ChildWithName(clk, "CLEMEvents") == null)
+                {
+                    string newCLEMEvents = @"{
+                                ""$type"": ""Models.CLEM.CLEMEvents, Models"",
+                                ""TimeStep"": 30, 
+                                ""CustomTimeStep"": 0,
+                                ""EcologicalIndicatorsCalculationInterval"": 12,
+                                ""EcologicalIndicatorsCalculationMonth"": 7,
+                                ""Interval"": 0,
+                                ""Notes"": null,
+                                ""SelectedTab"": null,
+                                ""Name"": ""CLEMEvents"",
+                                ""ResourceName"": null,
+                                ""Children"": [],
+                                ""Enabled"": true,
+                                ""ReadOnly"": false
+                                }";
+
+                    //JsonUtilities.AddModel(clk, new CLEMEvents());
+                    JsonUtilities.AddChild(clk, JObject.Parse(newCLEMEvents));
+                }
+            }
+        }
+
+        // replace ActivityTimerDateRange with new ActivityTimerCalendar details
+        // set start ymd to start.Year, Start.Month, Start.Day
+        // set end ymd to end.Year, end.Month, end.Day
+
+        foreach (var node in JsonUtilities.ChildrenOfType(root, "ActivityTimerDateRange"))
+        {
+            node["$type"] = "Models.CLEM.Timers.ActivityTimerCalendar, Models";
+            var decmonth = node.Value<DateTime>("StartDate");
+            decimal months = decmonth.Year * 12 + decmonth.Month + (decmonth.Day / DateTime.DaysInMonth(decmonth.Year, decmonth.Month));
+            node.Add(new JProperty("StartDetails", JContainer.FromObject(createCLEMAgeSpecifier(months)))); //new AgeSpecifier(months))));
+            decmonth = node.Value<DateTime>("EndDate");
+            months = decmonth.Year * 12 + decmonth.Month + (decmonth.Day / DateTime.DaysInMonth(decmonth.Year, decmonth.Month));
+            node.Add(new JProperty("EndDetails", JContainer.FromObject(createCLEMAgeSpecifier(months))));  //new AgeSpecifier(months))));
+        }
+
+        // replace ActivityTimerInterval with new ActivityTimerCalendar
+        // place interval in the repeatDetails
+        // set start and end ymd to 0, MonthDue, 0
+        foreach (var node in JsonUtilities.ChildrenOfType(root, "ActivityTimerInterval"))
+        {
+            node["$type"] = "Models.CLEM.Timers.ActivityTimerCalendar, Models";
+            var monthDue = node.Value<decimal>("MonthDue");
+            node.Add(new JProperty("StartDetails", JContainer.FromObject(createCLEMAgeSpecifier(monthDue))));  //new AgeSpecifier(monthDue))));
+            node.Add(new JProperty("EndDetails", JContainer.FromObject(createCLEMAgeSpecifier(monthDue))));  //new AgeSpecifier(monthDue))));
+            var interval = node.Value<decimal>("Interval");
+            node.Add(new JProperty("RepeatDetails", JContainer.FromObject(createCLEMAgeSpecifier(interval)))); //new AgeSpecifier(interval))));
+        }
+
+        // replace ActivityTimerMonthRange with new ActivityTimerCalendar
+        // set start ymd to 0, Start.Month, 0
+        // set end ymd to 0, end.Month, 0
+        foreach (var node in JsonUtilities.ChildrenOfType(root, "ActivityTimerMonthRange"))
+        {
+            node["$type"] = "Models.CLEM.Timers.ActivityTimerCalendar, Models";
+            var startMonth = node.Value<decimal>("StartMonth");
+            node.Add(new JProperty("StartDetails", JContainer.FromObject(createCLEMAgeSpecifier(startMonth)))); //new AgeSpecifier(startMonth))));
+            var endMonth = node.Value<decimal>("EndMonth");
+            node.Add(new JProperty("EndDetails", JContainer.FromObject(createCLEMAgeSpecifier(endMonth)))); //new AgeSpecifier(endMonth))));
+        }
+    }
+
+
+    private static JObject createCLEMAgeSpecifier(decimal value)
+    {
+        int[] parts;
+        if (value >= 12)
+        {
+            decimal years = Math.Floor(value / 12);
+            decimal remainingMonths = value - (years * 12);
+            decimal partmonths = value - decimal.Floor(value);
+            parts = [Convert.ToInt32(years), Convert.ToInt32(remainingMonths), Convert.ToInt32(partmonths * 30.4M)];
+        }
+        else
+        {
+            decimal partmonths = value - decimal.Floor(value);
+            parts = [0, Convert.ToInt32(value), Convert.ToInt32(partmonths * 30.4M)];
+        }
+
+        string partsString = string.Join($",{Environment.NewLine}", parts);
+
+        string newAgeSpecifier = @"{
+            ""$type"": ""Models.CLEM.AgeSpecifier, Models"",
+            ""Parts"": [
+                [VALUE]
+            ]
+            }";
+        newAgeSpecifier = newAgeSpecifier.Replace("[VALUE]", partsString);
+        return JObject.Parse(newAgeSpecifier);
+    }
+
+
+    /// <summary>
+    /// Rounds out of range InitialStandingFraction values to either 0 or 1.
+    /// Also changes any NaN values to 0.
+    /// </summary>
+    /// <param name="root"></param>
+    /// <param name="fileName"></param>
+    private static void UpgradeToVersion219(JObject root, string fileName)
+    {
+        foreach (JObject surfaceOrganicMatter in JsonUtilities.ChildrenOfType(root, "SurfaceOrganicMatter"))
+        {
+            // APSIMTests.cs fails if you look for InitialStandingFraction in SurfaceOrganicMatter.
+            // The Simulations version is retrieved from an old XML version and doesn't appear to have this property,
+            // so we should skip these models.
+            if (surfaceOrganicMatter["InitialStandingFraction"] == null)
+                continue;
+            // Check if the value is NaN and correct.
+            JToken token = surfaceOrganicMatter["InitialStandingFraction"];
+            double value;
+            if (token.Type == JTokenType.Float || token.Type == JTokenType.Integer)
+                value = token.Value<double>();
+            else if (token.Type == JTokenType.String && string.Equals(token.ToString(), "NaN", StringComparison.OrdinalIgnoreCase))
+                value = 0.0;
+            else if (!double.TryParse(token.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out value))
+                continue;
+            // Constrains the value to within the lower and upper values.
+            surfaceOrganicMatter["InitialStandingFraction"] = Math.Clamp(value, 0.0, 1.0);
+        }
+    }
+
+    /// <summary>
+    /// In situations where both a SoilTemperature and CERESSoilTemperature model are present under a soil node,
+    /// and the CERESSoilTemperature is named 'Temperature' and SoilTemperature is named CERESSoilTemperature then
+    /// delete the CERESSoilTemperature model and rename the SoilTemperature model to Temperature.
+    /// </summary>
+    /// <param name="root"></param>
+    /// <param name="fileName"></param>
+    private static void UpgradeToVersion220(JObject root, string fileName)
+    {
+        foreach (JObject simulation in JsonUtilities.ChildrenOfType(root, "Simulation"))
+        {
+            bool soilSituationFoundAndCorrected = false;
+            foreach (JObject soil in JsonUtilities.ChildrenOfType(simulation, "Soil"))
+            {
+                // Check for the specific case of the 
+                bool soilTemperatureNamedCERESSoilTempPresent = false;
+                bool ceresSoilTempNamedTemperature = false;
+                foreach (JObject soilTemp in JsonUtilities.ChildrenOfType(soil, "SoilTemperature"))
+                    if (soilTemp["Name"].ToString() == "CERESSoilTemperature")
+                        soilTemperatureNamedCERESSoilTempPresent = true;
+                foreach (JObject ceresSoilTemp in JsonUtilities.ChildrenOfType(soil, "CERESSoilTemperature"))
+                    if (ceresSoilTemp["Name"].ToString() == "Temperature")
+                        ceresSoilTempNamedTemperature = true;
+                if (soilTemperatureNamedCERESSoilTempPresent && ceresSoilTempNamedTemperature)
+                    JsonUtilities.RemoveChild(soil, "Temperature");
+                JsonUtilities.RenameChildModel(soil, "CERESSoilTemperature", "Temperature");
+                soilSituationFoundAndCorrected = true;
+            }
+
+            // Some reports may also need to be updated.
+            if (soilSituationFoundAndCorrected == true)
+                foreach (JObject report in JsonUtilities.ChildrenOfType(simulation, "Report"))
+                    JsonUtilities.SearchReplaceReportVariableNames(report, "[Soil].CERESSoilTemperature", "[ISoilTemperature]");
+        }
+    }
+
+    /// <summary>
+    /// Change a few parameter names in AgPasture.
+    /// </summary>
+    /// <param name="root"></param>
+    /// <param name="fileName"></param>
+    private static void UpgradeToVersion221(JObject root, string fileName)
+    {
+        Tuple<string, string>[] changes =
+        {
+            new Tuple<string, string>("FractionLeafMaximum","LeafProportionMaximum"),
+            new Tuple<string, string>("FractionLeafMinimum","LeafProportionMinimum"),
+            new Tuple<string, string>("FractionLeafDMThreshold","LeafPropDMThreshold"),
+            new Tuple<string, string>("FractionLeafDMFactor", "LeafPropDMFactor"),
+            new Tuple<string, string>("FractionLeafExponent", "LeafPropExponent"),
+            new Tuple<string, string>("FractionToStolon", "StolonProportionTarget"),
+            new Tuple<string, string>("MaximumAllowedRootingDepth", "MaximumAllowedDepth")
+        };
+
+        foreach (JObject pasture in JsonUtilities.ChildrenOfType(root, "PastureSpecies"))
+        {
+            foreach (Tuple<string, string> change in changes)
+            {
+                if (pasture[change.Item1] != null)
+                    pasture[change.Item2] = pasture[change.Item1];
+            }
+        }
+
+        JsonUtilities.RenameVariables(root, changes);
+    }
+
+    /// <summary>
+    /// Change a few parameter names in AgPasture.
+    /// </summary>
+    /// <param name="root"></param>
+    /// <param name="fileName"></param>
+    private static void UpgradeToVersion222(JObject root, string fileName)
+    {
+        Tuple<string, string>[] changes =
+        {
+            new Tuple<string, string>("SpeciesFamily", "SpeciesFunctionalGroup"),
+            new Tuple<string, string>("CO2EffectScaleFactor", "CO2EffectOnPhotoScaleFactor"),
+            new Tuple<string, string>("CO2EffectOffsetFactor", "CO2EffectOnNConcScaleFactor"),
+            new Tuple<string, string>("CO2EffectExponent", "CO2EffectOnNConcExponent"),
+            new Tuple<string, string>("LeafProportionMaximum", "LeafProportionTargetMax"),
+            new Tuple<string, string>("LeafProportionMinimum", "LeafProportionTargetMin"),
+            new Tuple<string, string>("LeafPropDMFactor", "LeafPropDMForHalfEffect"),
+            new Tuple<string, string>("ShootMaxEffectOnLAI", "StemMaxEffectOnLAI"),
+            new Tuple<string, string>("MaxStemEffectOnLAI", "ShootDMThresholdForLAI")
+        };
+
+        foreach (JObject pasture in JsonUtilities.ChildrenOfType(root, "PastureSpecies"))
+        {
+            foreach (Tuple<string, string> change in changes)
+            {
+                if (pasture[change.Item1] != null)
+                    pasture[change.Item2] = pasture[change.Item1];
+            }
+        }
+
+        JsonUtilities.RenameVariables(root, changes);
+    }
+
+    /// <summary>
+    /// Version 223: Adjust to all new folder related namespaces in CLEM.
+    /// </summary>
+    /// <param name="root"></param>
+    /// <param name="fileName"></param>
+    private static void UpgradeToVersion223(JObject root, string fileName)
+    {
+        // only needs to be performed if CLEM components are included. 
+        if (JsonUtilities.ChildrenOfType(root, "ZoneCLEM").Count != 0)
+        {
+            Assembly modelsAssembly = AppDomain.CurrentDomain.GetAssemblies()
+                .FirstOrDefault(a => string.Equals(a.GetName().Name, "Models", StringComparison.Ordinal))
+                ?? Assembly.Load("Models");
+
+            var results = modelsAssembly.GetTypes().Where(t => t.IsClass && !t.IsAbstract &&
+                !string.IsNullOrEmpty(t.Namespace) &&
+                t.Namespace.StartsWith("Models.CLEM", StringComparison.Ordinal) &&
+                t.FullName != null && !t.FullName.Contains('+') && !t.IsGenericTypeDefinition &&
+                !t.FullName.Contains("DescriptiveSummary"));
+
+            foreach (Type type in results)
+            {
+                string oldFlatTypeName = $"Models.CLEM.{type.Name}";
+                string fullTypeName = $"{type.FullName}"; // e.g. Models.CLEM.Activities.ActivityFolder
+
+                if (string.Equals(oldFlatTypeName, fullTypeName, StringComparison.Ordinal))
+                    continue;
+
+                JsonUtilities.ReplaceChildModelType(root, oldFlatTypeName, fullTypeName);
+                JsonUtilities.ReplacePropertyValueModelType(root, oldFlatTypeName, fullTypeName);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Version 224: Turn ResidueType into a model and make children
+    /// </summary>
+    /// <param name="root"></param>
+    /// <param name="fileName"></param>
+    private static void UpgradeToVersion224(JObject root, string fileName)
+    {
+        foreach (JObject residueTypes in JsonUtilities.ChildrenOfType(root, "ResidueTypes"))
+        {
+            foreach (JObject residue in residueTypes["ResidueType"])
+            {
+                residue["Name"] = residue["fom_type"];
+                residue["Enabled"] = residueTypes["Enabled"];
+                residue["ReadOnly"] = residueTypes["ReadOnly"];
+                residue["DerivedFrom"] = residue["derived_from"];
+                residue["FractionC"] = residue["fraction_C"];
+                residue["PO4ppm"] = residue["po4ppm"];
+                residue["NH4ppm"] = residue["nh4ppm"];
+                residue["NO3ppm"] = residue["no3ppm"];
+                residue["SpecificArea"] = residue["specific_area"];
+                residue["CfContrib"] = residue["cf_contrib"];
+                residue["PotDecompRate"] = residue["pot_decomp_rate"];
+                residue["FR_C"] = residue["fr_c"];
+                residue["FR_N"] = residue["fr_n"];
+                residue["FR_P"] = residue["fr_p"];
+
+                //tidy up names somewhat
+                char firstLetter = residue["Name"].ToString()[0];
+                residue["Name"] = char.ToUpper(firstLetter) + residue["Name"].ToString().Substring(1);
+
+                JsonUtilities.AddChild(residueTypes, residue);
+            }
+        }
+    }
 }

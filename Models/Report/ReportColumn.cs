@@ -4,6 +4,8 @@ using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using APSIM.Core;
+using APSIM.Shared.Utilities;
+using DeepCloner.Core;
 using Models.Core;
 using Models.Utilities;
 
@@ -75,7 +77,7 @@ namespace Models
     public class ReportColumn : IReportColumn
     {
         /// <summary>An instance of a locator service.</summary>
-        private readonly ILocator locator;
+        private IStructure structure;
 
         /// <summary>Are we in the capture window?</summary>
         private bool inCaptureWindow;
@@ -91,9 +93,6 @@ namespace Models
 
         /// <summary>Reference to the events model.</summary>
         private readonly IEvent events;
-
-        /// <summary>The full name of the variable we are retrieving from APSIM.</summary>
-        private string variableName;
 
         /// <summary>The aggregation function.</summary>
         private string aggregationFunction;
@@ -122,19 +121,19 @@ namespace Models
         /// </summary>
         /// <param name="reportLine">The entire line directory from report.</param>
         /// <param name="clock">An instance of a clock model</param>
-        /// <param name="locator">An instance of a locator service</param>
+        /// <param name="structure">An instance of a locator service</param>
         /// <param name="events">An instance of an events service</param>
         /// <param name="groupByVariableName">Group by variable name.</param>
         /// <param name="from">From clause to use.</param>
         /// <param name="to">To clause to use.</param>
         /// <returns>The newly created ReportColumn</returns>
         public ReportColumn(string reportLine,
-                                      IClock clock, ILocator locator, IEvent events,
+                                      IClock clock, IStructure structure, IEvent events,
                                       string groupByVariableName,
                                       string from, string to)
         {
             this.clock = clock;
-            this.locator = locator;
+            this.structure = structure;
             this.events = events;
             if (!string.IsNullOrEmpty(groupByVariableName))
                 this.groupByName = groupByVariableName;
@@ -167,6 +166,11 @@ namespace Models
         /// </summary>
         public string Name { get; set; }
 
+        /// <summary>
+        /// The column heading.
+        /// </summary>
+        public string VariableName { get; private set; }
+
         /// <summary>Retrieve the current value for the specified group number to be stored in the report.</summary>
         public int NumberOfGroups { get { return groups.Count; } }
 
@@ -177,12 +181,12 @@ namespace Models
         public virtual object GetValue(int groupNumber)
         {
             if (groupNumber >= groups.Count)
-                groups.Add(new VariableGroup(locator, null, variableName, aggregationFunction));
+                groups.Add(new VariableGroup(structure, null, VariableName, aggregationFunction));
 
             if (!possibleRecursion)
             {
                 possibleRecursion = true;
-                var var = locator.GetObject(variableName, LocatorFlags.IncludeReportVars | LocatorFlags.ThrowOnError);
+                var var = structure.GetObject(VariableName, LocatorFlags.IncludeReportVars | LocatorFlags.ThrowOnError);
                 if (var == null)
                 {
                     possibleRecursion = false;
@@ -210,7 +214,7 @@ namespace Models
             VariableGroup group = null;
             if (!string.IsNullOrEmpty(groupByName))
             {
-                value = locator.Get(groupByName);
+                value = structure.Get(groupByName);
                 if (value == null)
                     throw new Exception($"Unable to locate group by variable: {groupByName}");
 
@@ -221,7 +225,7 @@ namespace Models
 
             if (group == null)
             {
-                group = new VariableGroup(locator, value, variableName, aggregationFunction);
+                group = new VariableGroup(structure, value, VariableName, aggregationFunction);
                 groups.Add(group);
             }
             group.StoreValue();
@@ -272,17 +276,25 @@ namespace Models
         /// <returns>The successful RegEx match instance.</returns>
         private Match ParseReportLine(string descriptor)
         {
-            var pattern = @"((?<agg>sum|Sum|mean|Mean|min|Min|max|Max|first|First|last|Last|" + // aggregation
-                          @"diff|Diff|stddev|Stddev|prod|Prod)\s+of\s+)?" +                     // more aggregation
-                          $@"(?<var>((?!\s+from\s+|\s+as\s+|\s+on\s+).)+)" +                    // APSIM variable or expression
-                          $@"(\s+on\s+(?<on>((?!\s+from\s+|\s+as\s+).)+))?" +                   // on keyword
-                          $@"(\s+from\s+(?<from>\S+)\s+to\s+(?<to>((?!\s+as)\S)+))?" +          // from and to keywords
-                          @"(\s+as\s+(?<alias>[\w.@]+))?";                                      // alias
-
+            var pattern =
+                @"((?<agg>sum|Sum|mean|Mean|min|Min|max|Max|first|First|last|Last|" +
+                @"diff|Diff|stddev|Stddev|prod|Prod)\s+of\s+)?" +                     // aggregation
+                @"(?<var>.+?)(?=\s+(from|as|on)\s+|$)" +                              // variable/expression
+                @"(\s+on\s+(?<on>((?!\s+from\s+|\s+as\s+).)+))?" +                    // on keyword
+                @"(\s+from\s+(?<from>\S+)\s+to\s+(?<to>((?!\s+as)\S)+))?" +           // from/to window
+                @"(\s+as\s+(?<alias>\S+))?";                                          // alias (full token)
             var regEx = new Regex(pattern);
             var match = regEx.Match(descriptor);
             if (!match.Success)
                 throw new Exception($"Invalid format for report aggregation variable {descriptor}");
+                
+            if(descriptor.Contains(" as "))
+            {
+                var alias = match.Groups["alias"].Value;
+                // Allowed characters in alias: letters, digits, _, ., @
+                if (!Regex.IsMatch(alias, @"^[\w.@]+$"))
+                    throw new Exception($"Alias '{alias}' contains invalid characters.");
+            }
             return match;
         }
 
@@ -299,10 +311,11 @@ namespace Models
                                 string from, string to)
         {
             aggregationFunction = aggFunction;
-            variableName = varName;
+            VariableName = varName;
             fromString = from;
             toString = to;
             Name = alias;
+            bool isExpression = ExpressionEvaluator.IsExpression(varName);
 
             // specify a column heading if alias was not specified.
             if (string.IsNullOrEmpty(Name))
@@ -313,9 +326,19 @@ namespace Models
                 // for a variableName of [3:], columnName = [3]
                 // for a variableName of [:5], columnNamne = [0]
 
-                Regex regex = new Regex("\\[([0-9]+):*[0-9]*\\]");
+                string pattern = @"\[([0-9]+(?:mm)*):*[0-9]*(?:mm)*\]";
 
-                Name = regex.Replace(variableName.Replace("[:", "[1:"), "($1)");
+                Name = Regex.Replace(VariableName.Replace("[:", "[1:"), pattern, match =>
+                {
+                    string returnString;
+                    if (match.Groups[1].ToString().Contains("mm") || isExpression)
+                        returnString = match.Groups[0].ToString()
+                                            .Replace("[", string.Empty)
+                                            .Replace("]", string.Empty); // return whole array spec.
+                    else
+                        returnString = match.Groups[1].ToString(); // return just the first index.
+                    return $"({returnString})";
+                });
 
                 // strip off square brackets.
                 Name = Name.Replace("[", string.Empty).Replace("]", string.Empty);
@@ -324,7 +347,7 @@ namespace Models
             // Try and get units.
             try
             {
-                var var = locator.GetObject(variableName, LocatorFlags.PropertiesOnly);
+                var var = structure.GetObject(VariableName, LocatorFlags.PropertiesOnly);
                 if (var != null)
                 {
                     Units = var.GetUnitsLabel();
@@ -350,8 +373,8 @@ namespace Models
                 // subscribe to the start of day event so that we can determine if we're in the capture window.
                 events.Subscribe("[Clock].DoDailyInitialisation", OnStartOfDay);
                 events.Subscribe("[Simulation].UnsubscribeFromEvents", OnUnsubscribeFromEvents);
-                fromVariable = locator.GetObject(fromString, relativeTo: clock as Model);
-                toVariable = locator.GetObject(toString, relativeTo: clock as Model);
+                fromVariable = structure.GetObject(fromString, relativeTo: clock as Model);
+                toVariable = structure.GetObject(toString, relativeTo: clock as Model);
                 if (fromVariable != null)
                 {
                     // A from variable name  was specified.
@@ -419,15 +442,6 @@ namespace Models
         /// <param name="e">Event arguments.</param>
         private void OnStartOfDay(object sender, EventArgs e)
         {
-            if (fromVariable != null)
-            {
-                var fromDate = (DateTime)fromVariable.Value;
-                if (fromHasNoYear)
-                    fromDate = new DateTime(clock.Today.Year, fromDate.Month, fromDate.Day);
-                if (clock.Today == fromDate)
-                    OnFromEvent();
-            }
-
             if (inCaptureWindow && toVariable != null)
             {
                 var toDate = (DateTime)toVariable.Value;
@@ -436,6 +450,15 @@ namespace Models
 
                 if (clock.Today == toDate.AddDays(1))
                     OnToEvent();
+            }
+
+            if (fromVariable != null)
+            {
+                var fromDate = (DateTime)fromVariable.Value;
+                if (fromHasNoYear)
+                    fromDate = new DateTime(clock.Today.Year, fromDate.Month, fromDate.Day);
+                if (clock.Today == fromDate)
+                    OnFromEvent();
             }
         }
 

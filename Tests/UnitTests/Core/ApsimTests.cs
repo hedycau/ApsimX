@@ -1,18 +1,19 @@
-﻿namespace UnitTests.Core
+﻿using APSIM.Shared.Utilities;
+using Models;
+using Models.Core;
+using Models.Soils;
+using NUnit.Framework;
+using System;
+using System.Collections.Generic;
+using System.IO;
+using UserInterface;
+using UserInterface.Commands;
+using System.Linq;
+using APSIM.Core;
+using ModelsStorageDataStore = Models.Storage.DataStore;
+
+namespace UnitTests.Core
 {
-    using APSIM.Shared.Utilities;
-    using Models;
-    using Models.Core;
-    using Models.Core.ApsimFile;
-    using Models.Soils;
-    using NUnit.Framework;
-    using System;
-    using System.Collections.Generic;
-    using System.IO;
-    using UserInterface;
-    using UserInterface.Commands;
-    using System.Linq;
-    using APSIM.Core;
 
     /// <summary>
     /// This is a test class for SystemComponentTest and is intended
@@ -46,6 +47,13 @@
             this.simulation = this.simulations.Children[0] as Simulation;
         }
 
+        [TearDown]
+        public void Cleanup()
+        {
+            ModelsStorageDataStore storage = simulations.Node.FindChild<ModelsStorageDataStore>(recurse: true);
+            storage?.Dispose();
+        }
+
         /// <summary>
         /// A test for the FullPath method
         /// </summary>
@@ -53,7 +61,7 @@
         public void FullPathTest()
         {
             Zone zone2 = this.simulation.Children[5] as Zone;
-            Graph graph = zone2.Children[0] as Graph;
+            Models.Graph graph = zone2.Children[0] as Models.Graph;
             Soil soil = zone2.Children[1] as Soil;
 
             Assert.That(this.simulation.FullPath, Is.EqualTo(".Simulations.Test"));
@@ -90,12 +98,12 @@
         public void ParentTest()
         {
             Zone zone2 = this.simulation.Children[5] as Zone;
-            Graph graph = zone2.Children[0] as Graph;
+            Models.Graph graph = zone2.Children[0] as Models.Graph;
 
-            Assert.That(simulation.FindAncestor<Simulations>(), Is.Not.Null);
-            Assert.That(graph.FindAncestor<Simulations>().Name, Is.EqualTo("Simulations"));
-            Assert.That(graph.FindAncestor<Simulation>().Name, Is.EqualTo("Test"));
-            Assert.That(graph.FindAncestor<Zone>().Name, Is.EqualTo("Field2"));
+            Assert.That(simulation.Node.FindParent<Simulations>(recurse: true), Is.Not.Null);
+            Assert.That(graph.Node.FindParent<Simulations>(recurse: true).Name, Is.EqualTo("Simulations"));
+            Assert.That(graph.Node.FindParent<Simulation>(recurse: true).Name, Is.EqualTo("Test"));
+            Assert.That(graph.Node.FindParent<Zone>(recurse: true).Name, Is.EqualTo("Field2"));
         }
 
         /// <summary>
@@ -105,13 +113,13 @@
         public void AncestorTest()
         {
             // Passing in the top-level simulations object should return null.
-            Assert.That(simulations.FindAncestor<IModel>(), Is.Null);
+            Assert.That(simulations.Node.FindParent<IModel>(recurse: true), Is.Null);
 
             // Passing in an object should never return that object
-            Assert.That(simulation, Is.Not.EqualTo(simulation.FindAncestor<Simulation>()));
+            Assert.That(simulation, Is.Not.EqualTo(simulation.Node.FindParent<Simulation>(recurse: true)));
 
             // Searching for any IModel ancestor should return the node's parent.
-            Assert.That(simulation.Parent, Is.EqualTo(simulation.FindAncestor<IModel>()));
+            Assert.That(simulation.Parent, Is.EqualTo(simulation.Node.FindParent<IModel>(recurse: true)));
         }
 
         /// <summary>
@@ -121,7 +129,7 @@
         public void GetTest()
         {
             Zone zone2 = this.simulation.Children[5] as Zone;
-            Graph graph = zone2.Children[0] as Graph;
+            Models.Graph graph = zone2.Children[0] as Models.Graph;
             Soil soil = zone2.Children[1] as Soil;
 
             Zone field1 = this.simulation.Children[4] as Zone;
@@ -181,7 +189,7 @@
         [Test]
         public void ChildrenTest()
         {
-            IEnumerable<Zone> allChildren = simulation.FindAllChildren<Zone>();
+            IEnumerable<Zone> allChildren = simulation.Node.FindChildren<Zone>();
             Assert.That(allChildren.Count(), Is.EqualTo(2));
         }
 
@@ -191,9 +199,9 @@
         [Test]
         public void ChildTest()
         {
-            IModel clock = simulation.FindChild<Clock>();
+            IModel clock = simulation.Node.FindChild<Clock>();
             Assert.That(clock, Is.Not.Null);
-            clock = simulation.FindChild("Clock");
+            clock = simulation.Node.FindChild<IModel>("Clock");
             Assert.That(clock, Is.Not.Null);
         }
 
@@ -203,8 +211,8 @@
         [Test]
         public void SiblingsTest()
         {
-            IModel clock = simulation.FindChild<Clock>();
-            List<IModel> allSiblings = clock.FindAllSiblings().ToList();
+            IModel clock = simulation.Node.FindChild<Clock>();
+            List<IModel> allSiblings = clock.Node.FindSiblings<IModel>().ToList();
             Assert.That(allSiblings.Count, Is.EqualTo(5));
         }
 

@@ -1,9 +1,9 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
+using APSIM.Core;
 using APSIM.Numerics;
-using APSIM.Shared.Utilities;
-using Models.Climate;
+using Models.CLEM;
 using Models.Core;
 using Models.Interfaces;
 using Models.Zones;
@@ -29,10 +29,6 @@ namespace Models
         /// <summary>The weather</summary>
         [Link]
         private IWeather weather = null;
-
-        /// <summary>The soil water model</summary>
-        [Link]
-        private ISoilWater soilWater = null;
 
         [Link]
         private ICalculateEo eoCalculator = null;
@@ -130,7 +126,14 @@ namespace Models
         [Units("mm")]
         public double PrecipitationInterception
         {
-            get { return microClimatesZones[0].PrecipitationInterception; }
+            get 
+            { 
+                if (microClimatesZones == null || microClimatesZones.Count() == 0)
+                    return 0;
+                else if (microClimatesZones.Count() > 1)
+                    throw new Exception("This property cannot be used in a multi-zone simulation");
+                return microClimatesZones[0].PrecipitationInterception; 
+            }
         }
 
         /// <summary>Gets the amount of radiation intercepted by the canopy (MJ/m2).</summary>
@@ -138,14 +141,30 @@ namespace Models
         [Units("MJ/m^2")]
         public double RadiationInterception
         {
-            get { return microClimatesZones == null ? 0 : microClimatesZones[0].RadiationInterception; }
+            get 
+            { 
+                if (microClimatesZones == null || microClimatesZones.Count() == 0)
+                    return 0;
+                else if (microClimatesZones.Count() > 1)
+                    throw new Exception("This property cannot be used in a multi-zone simulation");
+                else
+                    return microClimatesZones[0].RadiationInterception; 
+            }
         }
 
         /// <summary>Gets the amount of radiation intercepted by the green elements of canopy (MJ/m2).</summary>
         [Units("MJ/m^2")]
         public double RadiationInterceptionOnGreen
         {
-            get { return microClimatesZones == null ? 0 : microClimatesZones[0].RadiationInterceptionOnGreen; }
+            get 
+            {
+                if (microClimatesZones == null || microClimatesZones.Count() == 0)
+                    return 0;
+                else if (microClimatesZones.Count() > 1)
+                    throw new Exception("This property cannot be used in a multi-zone simulation");
+                else
+                    return microClimatesZones[0].RadiationInterceptionOnGreen;
+            }
         }
 
         /// <summary>Gets the total Penman-Monteith potential evapotranspiration (MJ/m2).</summary>
@@ -153,7 +172,15 @@ namespace Models
         [Units("MJ/m^2")]
         public double PetTotal
         {
-            get { return PetRadiationTerm + PetAerodynamicTerm; }
+            get 
+            { 
+                if (microClimatesZones == null || microClimatesZones.Count() == 0)
+                    return 0;
+                else if (microClimatesZones.Count() > 1)
+                    throw new Exception("This property cannot be used in a multi-zone simulation");
+                else
+                    return PetRadiationTerm + PetAerodynamicTerm; 
+            }
         }
 
         /// <summary>Gets the radiation term of for the Penman-Monteith PET (mm).</summary>
@@ -161,7 +188,15 @@ namespace Models
         [Units("mm")]
         public double PetRadiationTerm
         {
-            get { return microClimatesZones[0].petr; }
+            get 
+            {
+                if (microClimatesZones == null || microClimatesZones.Count() == 0)
+                    return 0;
+                else if (microClimatesZones.Count() > 1)
+                    throw new Exception("This property cannot be used in a multi-zone simulation");
+                else
+                    return microClimatesZones[0].petr;
+            }
         }
 
         /// <summary>Gets the aerodynamic term of for the Penman-Monteith PET (mm).</summary>
@@ -169,7 +204,15 @@ namespace Models
         [Units("mm")]
         public double PetAerodynamicTerm
         {
-            get { return microClimatesZones[0].peta; }
+            get 
+            {
+                if (microClimatesZones == null || microClimatesZones.Count() == 0)
+                    return 0;
+                else if (microClimatesZones.Count() > 1)
+                    throw new Exception("This property cannot be used in a multi-zone simulation");
+                else
+                    return microClimatesZones[0].peta;
+            }
         }
 
         /// <summary>Gets the fraction of the daytime in which the leaves are dry (0-1).</summary>
@@ -177,7 +220,15 @@ namespace Models
         [Units("-")]
         public double DryLeafTimeFraction
         {
-            get { return microClimatesZones[0].DryLeafFraction; }
+            get 
+            {
+                if (microClimatesZones == null || microClimatesZones.Count() == 0)
+                    return 0;
+                else if (microClimatesZones.Count() > 1)
+                    throw new Exception("This property cannot be used in a multi-zone simulation");
+                else
+                    return microClimatesZones[0].DryLeafFraction;
+            }
         }
 
         /// <summary>Gets the total net radiation, long and short waves (MJ/m2).</summary>
@@ -193,7 +244,15 @@ namespace Models
         [Units("MJ/m^2")]
         public double NetShortWaveRadiation
         {
-            get { return weather.Radn * (1.0 - microClimatesZones[0].Albedo); }
+            get 
+            { 
+                if (microClimatesZones == null || microClimatesZones.Count() == 0)
+                    return 0;
+                else if (microClimatesZones.Count() > 1)
+                    throw new Exception("This property cannot be used in a multi-zone simulation");
+                else
+                    return weather.Radn * (1.0 - microClimatesZones[0].Albedo); 
+            }
         }
 
         /// <summary>Gets the net long wave radiation (MJ/m2).</summary>
@@ -201,7 +260,15 @@ namespace Models
         [Units("MJ/m^2")]
         public double NetLongWaveRadiation
         {
-            get { return microClimatesZones[0].NetLongWaveRadiation; }
+            get 
+            { 
+                if (microClimatesZones == null || microClimatesZones.Count() == 0)
+                    return 0;
+                else if (microClimatesZones.Count() > 1)
+                    throw new Exception("This property cannot be used in a multi-zone simulation");
+                else
+                    return microClimatesZones[0].NetLongWaveRadiation;
+            }
         }
 
         /// <summary>Gets the flux of heat into the soil (MJ/m2).</summary>
@@ -209,7 +276,15 @@ namespace Models
         [Units("MJ/m^2")]
         public double SoilHeatFlux
         {
-            get { return microClimatesZones[0].SoilHeatFlux; }
+            get 
+            { 
+                if (microClimatesZones == null || microClimatesZones.Count() == 0)
+                    return 0;
+                else if (microClimatesZones.Count() > 1)
+                    throw new Exception("This property cannot be used in a multi-zone simulation");
+                else
+                    return microClimatesZones[0].SoilHeatFlux; 
+            }
         }
 
         /// <summary>Gets the total plant cover (0-1).</summary>
@@ -217,14 +292,46 @@ namespace Models
         [Units("-")]
         public double CanopyCover
         {
-            get { return microClimatesZones[0].CanopyCover; }
+            get 
+            { 
+                if (microClimatesZones == null || microClimatesZones.Count() == 0)
+                    return 0;
+                else if (microClimatesZones.Count() > 1)
+                    throw new Exception("This property cannot be used in a multi-zone simulation");
+                else
+                    return microClimatesZones[0].CanopyCover;
+            }
+        }
+
+        /// <summary>Gets the green plant cover (0-1).</summary>
+        [Description("Green canopy cover")]
+        [Units("-")]
+        public double CanopyCoverGreen
+        {
+            get
+            {
+                if (microClimatesZones == null || microClimatesZones.Count() == 0)
+                    return 0;
+                else if (microClimatesZones.Count() > 1)
+                    throw new Exception("This property cannot be used in a multi-zone simulation");
+                else
+                    return microClimatesZones[0].GreenCanopyCover;
+            }
         }
 
         /// <summary>The number of canopy layers.</summary>
         [Description("Number of canopy layers")]
         public int NumLayers
         {
-            get { return microClimatesZones[0].DeltaZ.Length; }
+            get 
+            {
+                if (microClimatesZones == null || microClimatesZones.Count() == 0)
+                    return 0;
+                else if (microClimatesZones.Count() > 1)
+                    throw new Exception("This property cannot be used in a multi-zone simulation");
+                else
+                    return microClimatesZones[0].DeltaZ.Length;
+            }
         }
 
         /// <summary>Called when simulation starts.</summary>
@@ -236,7 +343,7 @@ namespace Models
             if (ReferenceHeight < 1 || ReferenceHeight > 10)
                 throw new Exception($"Error in microclimate: reference height must be between 1 and 10. Actual value is {ReferenceHeight}");
             microClimatesZones = new List<MicroClimateZone>();
-            foreach (Zone newZone in this.Parent.FindAllDescendants<Zone>())
+            foreach (Zone newZone in Node.FindChildren<Zone>(relativeTo: Parent as INodeModel, recurse: true).Where(a => a is not ZoneCLEM))
                 microClimatesZones.Add(new MicroClimateZone(clock, newZone, MinimumHeightDiffForNewLayer));
             if (microClimatesZones.Count == 0)
                 microClimatesZones.Add(new MicroClimateZone(clock, this.Parent as Zone, MinimumHeightDiffForNewLayer));
@@ -263,6 +370,7 @@ namespace Models
                 if ((ZoneMC.Zone.CanopyType != "BroadAcre")&&(ZoneMC.Zone.CanopyType != null))
                 {
                     canopyType = ZoneMC.Zone.CanopyType;
+                    ZoneMC.RadiationModel = canopyType;
                 }
             }
 
@@ -277,15 +385,22 @@ namespace Models
             {
                 MicroClimateZone tallest = new MicroClimateZone(new RectangularZone((microClimatesZones[0].Zone as RectangularZone).Length, 0));
                 MicroClimateZone shortest = new MicroClimateZone(new RectangularZone((microClimatesZones[0].Zone as RectangularZone).Length, 0));
-                if (microClimatesZones[0].DeltaZ.Sum() > microClimatesZones[1].DeltaZ.Sum())
+                if (microClimatesZones.Count == 1)
                 {
                     tallest = microClimatesZones[0];
-                    shortest = microClimatesZones[1];
                 }
                 else
                 {
-                    tallest = microClimatesZones[1];
-                    shortest = microClimatesZones[0];
+                    if (microClimatesZones[0].DeltaZ.Sum() > microClimatesZones[1].DeltaZ.Sum())
+                    {
+                        tallest = microClimatesZones[0];
+                        shortest = microClimatesZones[1];
+                    }
+                    else
+                    {
+                        tallest = microClimatesZones[1];
+                        shortest = microClimatesZones[0];
+                    }
                 }
 
                 if (canopyType == "TreeRow")
@@ -297,9 +412,9 @@ namespace Models
             }
 
             // Light distribution is now complete so calculate remaining micromet equations
-            foreach (var zoneMC in microClimatesZones)
+            foreach (MicroClimateZone zoneMC in microClimatesZones)
             {
-                zoneMC.CalculateEnergyTerms(soilWater.Salb);
+                zoneMC.CalculateEnergyTerms(zoneMC.SoilWater.Salb);
                 zoneMC.CalculateLongWaveRadiation(dayLengthLight, dayLengthEvap);
                 zoneMC.CalculateSoilHeatRadiation(SoilHeatFluxFraction);
                 zoneMC.CalculateGc(dayLengthEvap);
@@ -320,11 +435,6 @@ namespace Models
         /// <param name="alleyZone"></param>
         private void DoTreeRowCropShortWaveRadiation(ref MicroClimateZone treeZone, ref MicroClimateZone alleyZone)
         {
-            if (DateUtilities.DatesAreEqual("02/01/2008",clock.Today))
-            {
-
-            }
-
             double TreeCanopyHeight = treeZone.DeltaZ.Sum();
             double TreeZoneWidth = (treeZone.Zone as Zones.RectangularZone).Width;
             double AlleyZoneWidth = (alleyZone.Zone as Zones.RectangularZone).Width;
@@ -336,8 +446,11 @@ namespace Models
                 throw new Exception("tree zone radiation interception requires zone and alley lengths to be the same.");
 
             double TreeZoneArea = (treeZone.Zone as Zones.RectangularZone).Area * 10000;
+            treeZone.AreaM2 = TreeZoneArea;
             double AlleyZoneArea = (alleyZone.Zone as Zones.RectangularZone).Area * 10000;
-            double SimulatoinArea = TreeZoneArea + AlleyZoneArea;
+            alleyZone.AreaM2 = AlleyZoneArea;
+            double SimulationArea = TreeZoneArea + AlleyZoneArea;
+
             treeZone.IncomingRs = TreeZoneArea * weather.Radn; //Overwrite base value with area adjusted value
             alleyZone.IncomingRs = AlleyZoneArea * weather.Radn; //Overwrite base value with area adjusted value
 
@@ -362,6 +475,8 @@ namespace Models
                     TreeCanopyWidth = Math.Min(TreeCanopyWidth, TreeZoneWidth + AlleyZoneWidth);
                 double TreeCanopyArea = TreeCanopyWidth * Math.Min(TreeCanopyWidth, TreeZoneLength); //Cap width of the canopy in the length dirrection to the inter row spacing (which sets Tree zone length) so the canopy widght can't exceed the inter row spacing
                 double TreeCanopyBaseHeight = TreeCanopyHeight - TreeCanopyDepth;
+                treeZone.SimulationAreaM2 = SimulationArea;
+                alleyZone.SimulationAreaM2 = SimulationArea;
                 double AlleyCropCanopyHeight = alleyZone.DeltaZ.Sum();
                 if ((AlleyCropCanopyHeight > TreeCanopyBaseHeight) & (treeZone.DeltaZ.Length > 1))
                     throw (new Exception("Height of the alley canopy must not exceed the base height of the tree canopy"));
@@ -383,31 +498,30 @@ namespace Models
                 double FradCrop = 1 - FTransCrop; //Fraction of radiation reaching the alley surface that is intercepted by the understory crop
 
                 //First tree canopy intercepts radiation
-                double IncidentRadn = Math.Max(SimulatoinArea, TreeCanopyArea) * weather.Radn;
-                double TreeCanopyTopRadInt = IncidentRadn * TreeCanopyArea / SimulatoinArea * (1 - FtransTree); //Radiation that strikes the top of the tree canpy and is intercepted
-                double TreeCanopySideRadInt = IncidentRadn * TreeCanopyGap / SimulationWidth * (1-FpassingTreeBB); //Radiation that is in the gap at the top of the canopy but is intercepted by the sides of the canopy in the gap.
+                double IncidentRadn = Math.Max(SimulationArea, TreeCanopyArea) * weather.Radn;
+                double TreeCanopyTopRadInt = IncidentRadn * Math.Min(1,TreeCanopyArea / SimulationArea) * (1 - FtransTree); //Radiation that strikes the top of the tree canpy and is intercepted
+                double TreeCanopySideRadInt = IncidentRadn * TreeCanopyGap / SimulationWidth * (1-FpassingTreeBB) * (1 - FtransTree); //Radiation that is in the gap at the top of the canopy but is intercepted by the sides of the canopy in the gap.
                 double TreeCanopyRadInt = TreeCanopyTopRadInt + TreeCanopySideRadInt; //Radiation (MJ) intercepted by the tree canopy
                 for (int j = 0; j <= treeZone.Canopies.Count - 1; j++)
                 {
-                    treeZone.Canopies[j].Rs[1] = TreeCanopyRadInt * treeZone.Canopies[j].Canopy.CoverTotal;
-                    treeZone.Canopies[j].AreaM2 = TreeCanopyArea;
+                    treeZone.Canopies[j].Rs[1] = TreeCanopyRadInt/ SimulationArea * treeZone.Canopies[j].Ftot[1]; //Normalise back to m2 so it gells with the rest of micro climate
                 }
                 double RadnRemaining = IncidentRadn - TreeCanopyRadInt;
 
-                //The we partition transmitted radiation between the row and alley understory
+                //Then we partition transmitted radiation between the row and alley understory
                 //Understory soil in row zone gets its share based on relative area
-                double RowZoneUnderStorySoilRad = RadnRemaining * TreeZoneWidth/SimulationWidth*FpassingCropBB;
-                treeZone.SurfaceRs = RowZoneUnderStorySoilRad;
+                double RowZoneUnderStorySoilRad = RadnRemaining * TreeZoneWidth/Math.Max(SimulationWidth,TreeCanopyWidth)*FpassingCropBB;
+                treeZone.SurfaceRs = RowZoneUnderStorySoilRad/TreeZoneArea;
                 RadnRemaining -= RowZoneUnderStorySoilRad;
 
-                //Then do top down radiation partitioning in the alley with the remaining radiation 
-                CalculateLayeredShortWaveRadiation(alleyZone, RadnRemaining);
+                //Then do top down radiation partitioning in the alley with the remaining radiation
+                CalculateLayeredShortWaveRadiation(alleyZone, RadnRemaining/AlleyZoneArea);
 
             }
             else
             {
-                treeZone.SurfaceRs = treeZone.IncomingRs;
-                CalculateLayeredShortWaveRadiation(alleyZone, alleyZone.IncomingRs);
+                treeZone.SurfaceRs = weather.Radn;
+                CalculateLayeredShortWaveRadiation(alleyZone, weather.Radn);
             }
         }
 

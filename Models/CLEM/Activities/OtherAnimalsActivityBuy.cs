@@ -1,16 +1,11 @@
-﻿using APSIM.Shared.Utilities;
-using DocumentFormat.OpenXml.Wordprocessing;
-using Models.CLEM.Groupings;
+﻿using DocumentFormat.OpenXml.Wordprocessing;
 using Models.CLEM.Interfaces;
 using Models.CLEM.Resources;
 using Models.Core;
-using Models.PMF.Organs;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text;
 using Newtonsoft.Json;
-using System.Threading.Tasks;
 
 namespace Models.CLEM.Activities
 {
@@ -24,7 +19,7 @@ namespace Models.CLEM.Activities
     [ValidParent(ParentType = typeof(ActivitiesHolder))]
     [ValidParent(ParentType = typeof(ActivityFolder))]
     [Description("Manages the purchase of specified other animals")]
-    [HelpUri(@"Content/Features/Activities/OtherAnimals/BuyOtherAnimals.htm")]
+    [HelpUri(@"Content/Features/Activities/OtherAnimals/OtherAnimalsActivityBuy.htm")]
     public class OtherAnimalsActivityBuy : CLEMActivityBase, IHandlesActivityCompanionModels
     {
         IEnumerable<OtherAnimalsTypeCohort> cohorts = null;
@@ -43,7 +38,7 @@ namespace Models.CLEM.Activities
         [EventSubscribe("CLEMInitialiseActivity")]
         private void OnCLEMInitialiseActivity(object sender, EventArgs e)
         {
-            cohorts = FindAllChildren<OtherAnimalsTypeCohort>();
+            cohorts = Structure.FindChildren<OtherAnimalsTypeCohort>();
             foreach (var cohort in cohorts)
             {
                 cohort.AdjustedNumber = cohort.Number;
@@ -51,44 +46,47 @@ namespace Models.CLEM.Activities
 
             var animalTypesPresent = cohorts.Select(a => a.AnimalTypeName.Split('.')[1]).Distinct();
             if (!animalTypesPresent.Any())
+            {
                 return;
+            }
 
             if (animalTypesPresent.Count() == 1)
+            {
                 PredictedAnimalType = string.Join(',', animalTypesPresent);
+            }
             else
+            {
                 PredictedAnimalType = "Mixed types";
+            }
         }
 
         /// <inheritdoc/>
         public override LabelsForCompanionModels DefineCompanionModelLabels(string type)
         {
-            switch (type)
+            return type switch
             {
-                case "ActivityFee":
-                    return new LabelsForCompanionModels(
-                        identifiers: new List<string>() {
-                            "Number to buy",
-                            "Purchase value"
-                        },
-                        measures: new List<string>() {
-                            "fixed",
-                            "per head",
-                            "value of individuals"
-                        }
-                        );
-                case "LabourRequirement":
-                    return new LabelsForCompanionModels(
-                        identifiers: new List<string>() {
-                            "Number purchased"
-                        },
-                        measures: new List<string>() {
-                            "fixed",
-                            "per head"
-                        }
-                        );
-                default:
-                    return new LabelsForCompanionModels();
-            }
+                "ActivityFee" => new LabelsForCompanionModels(
+                                        identifiers: [
+                                            "Number to buy",
+                                            "Purchase value"
+                                        ],
+                                        measures: [
+                                            "fixed",
+                                            "per head",
+                                            "value of individuals"
+                                        ]
+                                        ),
+                "LabourRequirement" => new LabelsForCompanionModels(
+                                        identifiers: [
+                                            "Number purchased"
+                                        ],
+                                        measures: [
+                                            "fixed",
+                                            "per head"
+                                        ]
+                                        ),
+                _ => new LabelsForCompanionModels(),
+            };
         }
 
         /// <summary>
@@ -103,7 +101,10 @@ namespace Models.CLEM.Activities
         public override void PrepareForTimestep()
         {
             foreach (var cohort in cohorts)
+            {
                 cohort.AdjustedNumber = cohort.Number;
+            }
+
             numberToBuy = cohorts.Sum(a => a.Number);
             purchaseValue = cohorts.Sum(a => a.Number * a.AnimalType.GetPriceGroupOfCohort(a, PurchaseOrSalePricingStyleType.Sale)?.Value ?? 0);
         }
@@ -114,53 +115,28 @@ namespace Models.CLEM.Activities
             Status = ActivityStatus.NotNeeded;
             foreach (var valueToSupply in valuesForCompanionModels)
             {
-                switch (valueToSupply.Key.type)
+                valuesForCompanionModels[valueToSupply.Key] = valueToSupply.Key.type switch
                 {
-                    case "OtherAnimalsGroup":
-                        valuesForCompanionModels[valueToSupply.Key] = numberToBuy;
-                        break;
-                    case "LabourRequirement":
-                    case "ActivityFee":
-                        switch (valueToSupply.Key.identifier)
+                    "OtherAnimalsGroup" => numberToBuy,
+                    "LabourRequirement" or "ActivityFee" => valueToSupply.Key.identifier switch
+                    {
+                        "Number to buy" => valueToSupply.Key.unit switch
                         {
-                            case "Number to buy":
-                                switch (valueToSupply.Key.unit)
-                                {
-                                    case "fixed":
-                                        valuesForCompanionModels[valueToSupply.Key] = 1;
-                                        break;
-                                    case "per head":
-                                        valuesForCompanionModels[valueToSupply.Key] = numberToBuy;
-                                        break;
-                                    default:
-                                        throw new NotImplementedException(UnknownUnitsErrorText(this, valueToSupply.Key));
-                                }
-                                break;
-                            case "Purchase value":
-                                switch (valueToSupply.Key.unit)
-                                {
-                                    case "fixed":
-                                        valuesForCompanionModels[valueToSupply.Key] = purchaseValue;
-                                        break;
-                                    case "per head":
-                                        // calculate value
-                                        valuesForCompanionModels[valueToSupply.Key] = purchaseValue/numberToBuy;
-                                        break;
-                                    case "value of individuals":
-                                        // calculate value
-                                        valuesForCompanionModels[valueToSupply.Key] = purchaseValue;
-                                        break;
-                                    default:
-                                        throw new NotImplementedException(UnknownUnitsErrorText(this, valueToSupply.Key));
-                                }
-                                break;
-                            default:
-                                throw new NotImplementedException(UnknownCompanionModelErrorText(this, valueToSupply.Key));
-                        }
-                        break;
-                    default:
-                        throw new NotImplementedException(UnknownCompanionModelErrorText(this, valueToSupply.Key));
-                }
+                            "fixed" => 1,
+                            "per head" => numberToBuy,
+                            _ => throw new NotImplementedException(UnknownUnitsErrorText(this, valueToSupply.Key)),
+                        },
+                        "Purchase value" => valueToSupply.Key.unit switch
+                        {
+                            "fixed" => purchaseValue,
+                            "per head" => purchaseValue / numberToBuy,// calculate value
+                            "value of individuals" => (double?)purchaseValue,// calculate value
+                            _ => throw new NotImplementedException(UnknownUnitsErrorText(this, valueToSupply.Key)),
+                        },
+                        _ => throw new NotImplementedException(UnknownCompanionModelErrorText(this, valueToSupply.Key)),
+                    },
+                    _ => throw new NotImplementedException(UnknownCompanionModelErrorText(this, valueToSupply.Key)),
+                };
             }
             return null;
         }
@@ -194,12 +170,16 @@ namespace Models.CLEM.Activities
                 int numberAdjusted = cohorts.Sum(a => a.AdjustedNumber);
                 foreach (var cohort in cohorts.Where(a => a.Number > 0))
                 {
-                    cohort.AnimalType.Add(cohort, this, null, "Purchase");
+                    cohort.AnimalType.AddToResource(cohort, this, null, "Purchase");
                 }
-                if(numberAdjusted == numberToBuy)
+                if (numberAdjusted == numberToBuy)
+                {
                     Status = ActivityStatus.Success;
+                }
                 else
+                {
                     Status = ActivityStatus.Partial;
+                }
             }
         }
     }

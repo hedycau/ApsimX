@@ -1,5 +1,5 @@
 using System.Collections.Generic;
-using APSIM.Shared.Documentation;
+using APSIM.Documentation.Tag;
 using Models.Core;
 
 namespace APSIM.Documentation.Models.Types
@@ -22,7 +22,7 @@ namespace APSIM.Documentation.Models.Types
         {
             Section section = GetSummaryAndRemarksSection(model);
 
-            foreach (IModel child in model.FindAllChildren())
+            foreach (IModel child in model.Node.FindChildren<IModel>())
                 section.Add(AutoDocumentation.DocumentModel(child));
 
             return new List<ITag>() {section};

@@ -8,12 +8,12 @@ using System.ComponentModel.DataAnnotations;
 using System.Linq;
 using Models.Core.Attributes;
 using System.IO;
+using Models.CLEM.Extras;
 
 namespace Models.CLEM.Activities
 {
     /// <summary>Ruminant moving activity</summary>
     /// <summary>This activity moves specified ruminants to a given pasture</summary>
-    /// <version>1.0</version>
     [Serializable]
     [ViewName("UserInterface.Views.PropertyView")]
     [PresenterName("UserInterface.Presenters.PropertyPresenter")]
@@ -25,6 +25,7 @@ namespace Models.CLEM.Activities
     [Version(1, 0, 2, "Now allows multiple RuminantFilterGroups to identify individuals to be moved")]
     [Version(1, 0, 1, "")]
     [HelpUri(@"Content/Features/Activities/Ruminant/RuminantMove.htm")]
+    [MinimumTimeStepPermitted(TimeStepTypes.Daily)]
     public class RuminantActivityMove: CLEMRuminantActivityBase, IHandlesActivityCompanionModels
     {
         private int numberToDo;
@@ -32,6 +33,7 @@ namespace Models.CLEM.Activities
         private string pastureName = "";
         private IEnumerable<Ruminant> uniqueIndividuals;
         private IEnumerable<RuminantGroup> filterGroups;
+        [Link] readonly CLEMEvents events = null;
 
         /// <summary>
         /// Managed pasture to move to
@@ -47,7 +49,7 @@ namespace Models.CLEM.Activities
         [Description("Move at start of simulation")]
         [Required]
         public bool PerformAtStartOfSimulation { get; set; }
-        
+
         /// <summary>
         /// Determines whether sucklings are automatically moved with the mother or separated
         /// </summary>
@@ -58,33 +60,28 @@ namespace Models.CLEM.Activities
         /// <summary>
         /// The position within time-step to perform the move.
         /// </summary>
-        [Description("Within time-step timing of move")]
+        [Description("Within time step timing of move")]
         [Required]
         public WithinTimeStepTimingStyle TimeStepTiming { get; set; } = WithinTimeStepTimingStyle.Late;
 
         /// <inheritdoc/>
         public override LabelsForCompanionModels DefineCompanionModelLabels(string type)
         {
-            switch (type)
+            return type switch
             {
-                case "RuminantGroup":
-                    return new LabelsForCompanionModels(
-                        identifiers: new List<string>(),
-                        measures: new List<string>()
-                        );
-                case "ActivityFee":
-                case "LabourRequirement":
-                    return new LabelsForCompanionModels(
-                        identifiers: new List<string>() {
-                        },
-                        measures: new List<string>() {
-                            "fixed",
-                            "per head"
-                        }
-                        );
-                default:
-                    return new LabelsForCompanionModels();
-            }
+                "RuminantGroup" => new LabelsForCompanionModels(
+                                        identifiers: [],
+                                        measures: []
+                                        ),
+                "ActivityFee" or "LabourRequirement" => new LabelsForCompanionModels(
+                                        identifiers: [],
+                                        measures: [
+                                            "fixed",
+                                            "per head"
+                                        ]
+                                        ),
+                _ => new LabelsForCompanionModels(),
+            };
         }
 
         /// <summary>An event handler to allow us to initialise ourselves.</summary>
@@ -96,45 +93,51 @@ namespace Models.CLEM.Activities
             this.InitialiseHerd(true, true);
             filterGroups = GetCompanionModelsByIdentifier<RuminantGroup>(true, false);
 
-            // activity is performed depends on the withing time-step timing style
+            // activity is performed depends on the within time step timing style
             this.AllocationStyle = ResourceAllocationStyle.Manual;
 
             // link to graze food store type (pasture) to move to
             // "Not specified" is general yards.
             pastureName = "";
             if (ManagedPastureName.StartsWith("Not specified"))
+            {
                 pastureName = "";
+            }
             else
+            {
                 pastureName = ManagedPastureName.Split('.')[1];
+            }
         }
 
         /// <summary>An event handler to allow us to initialise ourselves.</summary>
         /// <param name="sender">The sender.</param>
         /// <param name="e">The <see cref="EventArgs"/> instance containing the event data.</param>
-        [EventSubscribe("FinalInitialise")]
+        [EventSubscribe("CLEMInitialiseActivity")]
         private void OnFinalInitialise(object sender, EventArgs e)
         {
             // moved to FinalInitialise so that validation of setup can occur before performed.
 
             if (PerformAtStartOfSimulation)
             {
+                Status = ActivityStatus.NotNeeded;
                 RequestResourcesForTimestep();
                 PerformTasksForTimestep();
                 if (numberToDo > 0)
                 {
                     AddStatusMessage("Moved individuals at start up");
                     Status = ActivityStatus.Success;
-                    TriggerOnActivityPerformed();
                 }
             }
         }
 
         /// <inheritdoc/>
-        [EventSubscribe("CLEMAnimalMark")]
-        protected void OnCLEMAnimalMark(object sender, EventArgs e)
+        [EventSubscribe("CLEMPreFinalise")]
+        protected void OnCLEMAnimalMarkLate(object sender, EventArgs e)
         {
             if (TimeStepTiming == WithinTimeStepTimingStyle.Late)
+            {
                 ManageActivityResourcesAndTasks();
+            }
         }
 
         /// <inheritdoc/>
@@ -142,15 +145,19 @@ namespace Models.CLEM.Activities
         protected override void OnGetResourcesPerformActivity(object sender, EventArgs e)
         {
             if (TimeStepTiming == WithinTimeStepTimingStyle.Normal)
+            {
                 ManageActivityResourcesAndTasks();
+            }
         }
 
         /// <inheritdoc/>
         [EventSubscribe("CLEMDoCutAndCarry")]
-        protected void OnCLEMCutAndCarry(object sender, EventArgs e)
+        protected void OnCLEMAnimalMarkEarly(object sender, EventArgs e)
         {
             if (TimeStepTiming == WithinTimeStepTimingStyle.Early)
+            {
                 ManageActivityResourcesAndTasks();
+            }
         }
 
         /// <inheritdoc/>
@@ -159,24 +166,19 @@ namespace Models.CLEM.Activities
             numberToDo = 0;
             numberToSkip = 0;
             IEnumerable<Ruminant> herd = GetIndividuals<Ruminant>(GetRuminantHerdSelectionStyle.AllOnFarm).Where(a => a.Location != pastureName);
-            uniqueIndividuals = GetUniqueIndividuals<Ruminant>(filterGroups, herd);
+            uniqueIndividuals = GetUniqueIndividuals<Ruminant>(filterGroups, herd, Structure);
             numberToDo = uniqueIndividuals?.Count() ?? 0;
 
             // provide updated measure for companion models
             foreach (var valueToSupply in valuesForCompanionModels)
             {
                 int number = numberToDo;
-                switch (valueToSupply.Key.unit)
+                valuesForCompanionModels[valueToSupply.Key] = valueToSupply.Key.unit switch
                 {
-                    case "fixed":
-                        valuesForCompanionModels[valueToSupply.Key] = 1;
-                        break;
-                    case "per head":
-                        valuesForCompanionModels[valueToSupply.Key] = number;
-                        break;
-                    default:
-                        throw new NotImplementedException(UnknownUnitsErrorText(this, valueToSupply.Key));
-                }
+                    "fixed" => 1,
+                    "per head" => number,
+                    _ => throw new NotImplementedException(UnknownUnitsErrorText(this, valueToSupply.Key)),
+                };
             }
             return null;
         }
@@ -213,32 +215,17 @@ namespace Models.CLEM.Activities
 
                     // check if sucklings are to be moved with mother
                     if (MoveSucklings && ruminant is RuminantFemale)
-                        // check if mother with sucklings
+                    {
                         foreach (var suckling in (ruminant as RuminantFemale).SucklingOffspringList)
+                        {
                             suckling.Location = pastureName;
+                        }
+                    }
 
                     moved++;
                 }
-                SetStatusSuccessOrPartial(moved != numberToDo);
+                SetStatusSuccessOrPartial(events.IntervalIndex >= 0 && moved > 0 && moved != numberToDo);
             }
         }
-
-        #region descriptive summary
-
-        /// <inheritdoc/>
-        public override string ModelSummary()
-        {
-            using (StringWriter htmlWriter = new StringWriter())
-            {
-                htmlWriter.Write($"\r\n<div class=\"activityentry\">Move individuals to {DisplaySummaryResourceTypeSnippet(ManagedPastureName, nullGeneralYards: true)}");
-                if (MoveSucklings)
-                    htmlWriter.Write(" moving sucklings with mother");
-                htmlWriter.Write(".</div>");
-                if (PerformAtStartOfSimulation)
-                    htmlWriter.Write("\r\n<div class=\"activityentry\">These individuals will be located on the specified pasture at startup</div>");
-                return htmlWriter.ToString(); 
-            }
-        } 
-        #endregion
     }
 }

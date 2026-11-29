@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using APSIM.Core;
 using APSIM.Numerics;
 using APSIM.Shared.Utilities;
 using Models.Core;
@@ -19,8 +20,13 @@ namespace Models.Surface
     [ViewName("UserInterface.Views.PropertyView")]
     [PresenterName("UserInterface.Presenters.PropertyPresenter")]
     [ValidParent(ParentType = typeof(Zone))]
-    public class SurfaceOrganicMatter : Model, ISurfaceOrganicMatter, IHaveCanopy, IHasDamageableBiomass
+    public class SurfaceOrganicMatter : Model, ISurfaceOrganicMatter, IHaveCanopy, IHasDamageableBiomass, IStructureDependency
     {
+        /// <summary>Structure instance supplied by APSIM.core.</summary>
+        [field: NonSerialized]
+        public IStructure Structure { private get; set; }
+
+
         /// <summary>The water balance model</summary>
         [Link]
         ISoilWater waterBalance = null;
@@ -167,11 +173,13 @@ namespace Models.Surface
         [Units("kg/ha")]
         public double InitialResidueMass { get; set; }
 
+
         /// <summary>Gets or sets the standing fraction of initial residue pool</summary>
         [Summary]
         [Description("Standing fraction (0-1)")]
         [Units("0-1")]
         public double InitialStandingFraction { get; set; }
+
 
         /// <summary>Gets or sets the Carbon:Phosphorus ratio.</summary>
         [Summary]
@@ -213,6 +221,42 @@ namespace Models.Surface
         [Description("Nitrogen content")]
         [Units("kg/ha")]
         public double N { get { return SumSurfOMStandingLying(SurfOM, x => x.N); } }
+
+        /// <summary>Total carbohydrate carbon in surface organic matter</summary>
+        [Summary]
+        [Description("Carbohydrate carbon content")]
+        [Units("kg/ha")]
+        public double CarbohydrateC { get { return SumSurfOMPool(0, x => x.C); } }
+
+        /// <summary>Total carbohydrate nitrogen in surface organic matter</summary>
+        [Summary]
+        [Description("Carbohydrate nitrogen content")]
+        [Units("kg/ha")]
+        public double CarbohydrateN { get { return SumSurfOMPool(0, x => x.N); } }
+
+        /// <summary>Total cellulose carbon in surface organic matter</summary>
+        [Summary]
+        [Description("Cellulose carbon content")]
+        [Units("kg/ha")]
+        public double CelluloseC { get { return SumSurfOMPool(1, x => x.C); } }
+
+        /// <summary>Total cellulose nitrogen in surface organic matter</summary>
+        [Summary]
+        [Description("Cellulose nitrogen content")]
+        [Units("kg/ha")]
+        public double CelluloseN { get { return SumSurfOMPool(1, x => x.N); } }
+
+        /// <summary>Total lignin carbon in surface organic matter</summary>
+        [Summary]
+        [Description("Lignin carbon content")]
+        [Units("kg/ha")]
+        public double LigninC { get { return SumSurfOMPool(2, x => x.C); } }
+
+        /// <summary>Total lignin nitrogen in surface organic matter</summary>
+        [Summary]
+        [Description("Lignin nitrogen content")]
+        [Units("kg/ha")]
+        public double LigninN { get { return SumSurfOMPool(2, x => x.N); } }
 
         /// <summary>Total mass of all surface organic phosphor</summary>
         [Summary]
@@ -273,8 +317,8 @@ namespace Models.Surface
         [Units("kg/ha")]
         public double RemovedP { get; private set; }
 
-        /// <summary>A list of material (biomass) that can be damaged.</summary>
-        public IEnumerable<DamageableBiomass> Material
+         /// <summary>A list of material (biomass) that can be damaged.</summary>
+       public IEnumerable<DamageableBiomass> Material
         {
             get
             {
@@ -295,6 +339,33 @@ namespace Models.Surface
             }
         }
 
+        /// <summary>
+        /// A list of material (biomass) that are suitable for grazing by Stock Model.
+        /// </summary>
+         public IEnumerable<DamageableBiomass> GrazeableMaterial
+        {
+            get
+            {   
+                //Filter SOM for manure. OrganicMatterType manure is specific for Stock model. 
+                var grazeablePools = SurfOM.Where(som => !string.Equals(som.OrganicMatterType, "manure",StringComparison.OrdinalIgnoreCase));
+               
+                // Return an empty live material. Stock won't find the dead material unless there
+                // is matching live material.
+                yield return new DamageableBiomass("SurfaceOrganicMatter.Residue", new Biomass(), isLive: true);
+                yield return new DamageableBiomass("SurfaceOrganicMatter.Residue", new Biomass()
+                {
+                    StructuralWt = (grazeablePools.Sum(som => som.Standing.Sum(om => om.amount)) + grazeablePools.Sum(som => som.Lying.Sum(om => om.amount))) / 10,
+                    StructuralN = (grazeablePools.Sum(som => som.Standing.Sum(om => om.N)) + grazeablePools.Sum(som => som.Lying.Sum(om => om.N)))/10,
+                    MetabolicWt = 0.0,
+                    MetabolicN = 0.0,
+                    StorageWt = 0.0,
+                    StorageN = 0.0,
+                }, isLive: false);
+            }
+        }
+
+
+
         /// <summary>The amount of material incorporated into the soil.</summary>
         public FOMPoolType Incorporated { get; private set; }
 
@@ -307,8 +378,9 @@ namespace Models.Surface
         /// <param name="deadToRemove">Fraction of dead biomass to remove from simulation (0-1).</param>
         /// <param name="liveToResidue">Fraction of live biomass to remove and send to residue pool(0-1).</param>
         /// <param name="deadToResidue">Fraction of dead biomass to remove and send to residue pool(0-1).</param>
+        /// <param name="fractionStanding">Fraction of biomass that remains standing when passed to surfaceOM (0-1).</param>
         /// <returns>The amount of biomass (live+dead) removed from the plant (g/m2).</returns>
-        public double RemoveBiomass(double liveToRemove = 0, double deadToRemove = 0, double liveToResidue = 0, double deadToResidue = 0)
+        public double RemoveBiomass(double liveToRemove = 0, double deadToRemove = 0, double liveToResidue = 0, double deadToResidue = 0, double fractionStanding = 0)
         {
             OMFractionType totalRemoved = new();
             for (int i = 0; i < SurfOM.Count; i++)
@@ -327,6 +399,41 @@ namespace Models.Surface
             RemovedP += totalRemoved.P;
 
             return totalRemoved.amount;
+        }
+
+        /// <summary>
+        /// Remove Biomass excluding the pools containing manure.
+        /// </summary>
+        /// <param name="liveToRemove"></param>
+        /// <param name="deadToRemove"></param>
+        /// <param name="liveToResidue"></param>
+        /// <param name="deadToResidue"></param>
+        /// <param name="fractionStanding"></param>
+        /// <returns></returns>
+        public double RemoveGrazeableBiomass(double liveToRemove = 0, double deadToRemove = 0, double liveToResidue = 0, double deadToResidue = 0, double fractionStanding = 0)
+        {
+            OMFractionType totalRemoved = new();
+            for (int i = 0; i < SurfOM.Count; i++)
+            {
+                 if (SurfOM[i].name != "manure")
+                {
+                   var removed = SurfOM[i].Remove(deadToRemove);
+                    totalRemoved.Add(removed);
+                    SurfOM[i].no3 -= MathUtilities.Divide(no3ppm[i], 1000000.0, 0.0) * removed.amount;
+                    SurfOM[i].nh4 -= MathUtilities.Divide(nh4ppm[i], 1000000.0, 0.0) * removed.amount;
+                    SurfOM[i].po4 -= MathUtilities.Divide(po4ppm[i], 1000000.0, 0.0) * removed.amount; 
+                }
+
+            }
+                    // Update 'Removed' variables
+                    RemovedC += totalRemoved.C;
+                    RemovedN += totalRemoved.N;
+                    RemovedP += totalRemoved.P;
+
+                    return totalRemoved.amount;
+             
+
+           
         }
 
         /// <summary>Called when [reset].</summary>
@@ -348,7 +455,7 @@ namespace Models.Surface
             {
                 // This happens when user clicks on SurfaceOrganicMatter in tree.
                 // Links haven't been resolved yet
-                ResidueTypes = FindChild<ResidueTypes>();
+                ResidueTypes = Structure.FindChild<ResidueTypes>();
             }
             return ResidueTypes.Names;
         }
@@ -465,6 +572,12 @@ namespace Models.Surface
             return var.Lying.Sum<OMFractionType>(func) + var.Standing.Sum<OMFractionType>(func);
         }
 
+        /// <summary>Sums a carbon or nitrogen component for one surface organic matter fraction.</summary>
+        private double SumSurfOMPool(int pool, Func<OMFractionType, double> func)
+        {
+            return SurfOM.Sum(om => func(om.Standing[pool]) + func(om.Lying[pool]));
+        }
+
         /// <summary>Sums the surf om.</summary>
         /// <param name="var">The variable.</param>
         /// <param name="func">The function.</param>
@@ -489,14 +602,24 @@ namespace Models.Surface
         [EventSubscribe("Commencing")]
         private void OnSimulationCommencing(object sender, EventArgs e)
         {
-            NO3Solute = this.FindInScope("NO3") as ISolute;
-            NH4Solute = this.FindInScope("NH4") as ISolute;
+            NO3Solute = Structure.Find<ISolute>("NO3");
+            NH4Solute = Structure.Find<ISolute>("NH4");
             Reset();
             surfaceResidue.Initialise(soilPhysical.Thickness.Length);
             double[] layerFractions = new double[soilPhysical.Thickness.Length];
             for (int i = 0; i < soilPhysical.Thickness.Length; i++)
                 layerFractions[i] = SoilUtilities.ProportionThroughLayer(soilPhysical.Thickness, i, depthOfDecomposition);
             surfaceResidue.SetLayerFraction(layerFractions);
+        }
+
+        /// <summary>
+        /// Simulation is now completed. Make sure that we undo any commands. i.e. reset
+        /// back to default state.
+        /// </summary>
+        [EventSubscribe("Completed")]
+        private void OnSimulationCompleted(object sender, EventArgs e)
+        {
+            Reset();
         }
 
         /// <summary>Called at start of each day.</summary>
@@ -624,7 +747,11 @@ namespace Models.Surface
                 double cpr = double.IsNaN(InitialCPR) ? DefaultCPRatio : InitialCPR;
                 totP = MathUtilities.Divide(totC, cpr, 0.0);
 
-                double standFract = double.IsNaN(InitialStandingFraction) ? DefaultCPRatio : InitialStandingFraction;
+                if (InitialStandingFraction < 0 || InitialStandingFraction > 1)
+                    throw new ArgumentOutOfRangeException(nameof(InitialStandingFraction), 
+                        $"Standing Fraction is only allowed to be a number between 0 and 1. " +
+                        $"Please change the value in model located at path: {FullPath}");
+                double standFract = double.IsNaN(InitialStandingFraction) ? 0 : InitialStandingFraction;
 
                 for (int j = 0; j < maxFr; j++)
                 {
@@ -1093,22 +1220,22 @@ namespace Models.Surface
             if (thistype == null)
                 throw new ApsimXException(this, "Cannot find residue type description for '" + surfom_type + "'");
 
-            C_fract[i] = MathUtilities.Bound(thistype.fraction_C, 0.0, 1.0);
-            po4ppm[i] = MathUtilities.Bound(thistype.po4ppm, 0.0, 1000.0);
-            nh4ppm[i] = MathUtilities.Bound(thistype.nh4ppm, 0.0, 2000.0);
-            no3ppm[i] = MathUtilities.Bound(thistype.no3ppm, 0.0, 1000.0);
-            specific_area[i] = MathUtilities.Bound(thistype.specific_area, 0.0, 0.01);
-            cf_contrib[i] = Math.Max(Math.Min(thistype.cf_contrib, 1), 0);
-            pot_decomp_rate = MathUtilities.Bound(thistype.pot_decomp_rate, 0.0, 1.0);
+            C_fract[i] = MathUtilities.Bound(thistype.FractionC, 0.0, 1.0);
+            po4ppm[i] = MathUtilities.Bound(thistype.PO4ppm, 0.0, 1000.0);
+            nh4ppm[i] = MathUtilities.Bound(thistype.NH4ppm, 0.0, 2000.0);
+            no3ppm[i] = MathUtilities.Bound(thistype.NO3ppm, 0.0, 1000.0);
+            specific_area[i] = MathUtilities.Bound(thistype.SpecificArea, 0.0, 0.01);
+            cf_contrib[i] = Math.Max(Math.Min(thistype.CfContrib, 1), 0);
+            pot_decomp_rate = MathUtilities.Bound(thistype.PotDecompRate, 0.0, 1.0);
 
-            if (thistype.fr_c.Length != thistype.fr_n.Length || thistype.fr_n.Length != thistype.fr_p.Length)
+            if (thistype.FR_C.Length != thistype.FR_N.Length || thistype.FR_N.Length != thistype.FR_P.Length)
                 throw new ApsimXException(this, "Error reading in fr_c/n/p values, inconsistent array lengths");
 
-            for (int j = 0; j < thistype.fr_c.Length; j++)
+            for (int j = 0; j < thistype.FR_C.Length; j++)
             {
-                frPoolC[j, i] = thistype.fr_c[j];
-                frPoolN[j, i] = thistype.fr_n[j];
-                frPoolP[j, i] = thistype.fr_p[j];
+                frPoolC[j, i] = thistype.FR_C[j];
+                frPoolN[j, i] = thistype.FR_N[j];
+                frPoolP[j, i] = thistype.FR_P[j];
             }
         }
 
@@ -1155,16 +1282,31 @@ namespace Models.Surface
             return MathUtilities.Bound(F_Cover, 0.0, 1.0);
         }
 
+        /// <summary>
+        /// Adds material to the surface organic matter pool. 
+        /// Simplified override with no fractionStanding or optionals
+        /// Provides a default fractionStanding value of 0.
+        /// </summary>
+        /// <param name="mass">The amount of biomass added (kg/ha).</param>
+        /// <param name="N">The amount of N added (kg/ha).</param>
+        /// <param name="P">The amount of P added (kg/ha).</param>
+        /// <param name="type">Type of the biomass.</param>
+        /// <param name="name">Name of the biomass written to summary file</param>
+        public void Add(double mass, double N, double P, string type, string name)
+        {
+            Add(mass, N, P, type, name, 0);
+        }
+
         /// <summary>Adds material to the surface organic matter pool.</summary>
         /// <param name="mass">The amount of biomass added (kg/ha).</param>
         /// <param name="N">The amount of N added (kg/ha).</param>
         /// <param name="P">The amount of P added (kg/ha).</param>
         /// <param name="type">Type of the biomass.</param>
         /// <param name="name">Name of the biomass written to summary file</param>
-        /// <param name="fractionStanding">Fraction standing. Defaults to 0</param>
+        /// <param name="fractionStanding">Fraction standing.</param>
         /// <param name="no3">The amount of no3 added (kg/ha).</param>
         /// <param name="nh4">The amount of nh4 added (kg/ha).</param>
-        public void Add(double mass, double N, double P, string type, string name, double fractionStanding = 0, double no3 = -1, double nh4 = -1)
+        public void Add(double mass, double N, double P, string type, string name, double fractionStanding, double no3 = -1, double nh4 = -1)
         {
             if (mass > 0 || N > 0 || P > 0)
             {

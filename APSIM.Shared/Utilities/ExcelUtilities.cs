@@ -6,6 +6,7 @@ using DocumentFormat.OpenXml.Spreadsheet;
 using System.IO;
 using ExcelDataReader;
 using System.Linq;
+using System.Text;
 
 namespace APSIM.Shared.Utilities
 {
@@ -17,7 +18,7 @@ namespace APSIM.Shared.Utilities
         /// <summary>
         /// List of common binary (office '03) excel file extensions.
         /// </summary>
-        private static readonly string[] oldExcelFormats = new string[]
+        public static readonly string[] EXCEL_FORMATS_OLD = new string[]
         {
             ".xls"
         };
@@ -25,7 +26,7 @@ namespace APSIM.Shared.Utilities
         /// <summary>
         /// List of common OpenXML (office '07) excel file extensions.
         /// </summary>
-        private static readonly string[] openXmlExtensions = new string[]
+        public static readonly string[] EXCEL_FORMATS_OPEN = new string[]
         {
             ".xlsx",
             ".xlsm"
@@ -39,7 +40,7 @@ namespace APSIM.Shared.Utilities
         public static bool IsExcelFile(string fileName)
         {
             string extension = Path.GetExtension(fileName).ToLower();
-            return openXmlExtensions.Contains(extension) || oldExcelFormats.Contains(extension);
+            return EXCEL_FORMATS_OPEN.Contains(extension) || EXCEL_FORMATS_OLD.Contains(extension);
         }
 
         /// <summary>
@@ -70,11 +71,14 @@ namespace APSIM.Shared.Utilities
         /// <returns>a DataTable</returns>
         public static DataTable ReadExcelFileData(string fileName, string sheetName, bool headerRow = false)
         {
+            // Required for encoding support
+            Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+
             using (FileStream stream = File.Open(fileName, FileMode.Open, FileAccess.Read, FileShare.Read))
             {
                 string fileExtension = Path.GetExtension(fileName);
                 IExcelDataReader excelReader;
-                if (oldExcelFormats.Contains(fileExtension))
+                if (EXCEL_FORMATS_OLD.Contains(fileExtension))
                     // Reading from a binary Excel file ('97-2003 format; *.xls)
                     excelReader = ExcelReaderFactory.CreateBinaryReader(stream);
                 else
@@ -84,8 +88,8 @@ namespace APSIM.Shared.Utilities
                     // Reading from a OpenXml Excel file (2007 format; *.xlsx)
                     System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
                     excelReader = ExcelReaderFactory.CreateOpenXmlReader(stream);
-                var worksheets = GetWorkSheetNames(fileName);
-                var sheetIndex = worksheets.FindIndex((s) => s == sheetName);
+                List<string> worksheets = GetWorkSheetNames(fileName);
+                int sheetIndex = worksheets.FindIndex((s) => s == sheetName);
                 if (sheetIndex < 0)
                     return null;
                 ExcelDataSetConfiguration cfg = new() { FilterSheet = (_, ind) => ind == sheetIndex };
@@ -140,12 +144,15 @@ namespace APSIM.Shared.Utilities
                 if (cell.DataType == null)
                     // NOTE: Default is a number.
                     return cell?.CellValue?.Text;
-                return cell.DataType.Value switch
-                {
-                    CellValues.SharedString => sharedStrings[Convert.ToInt32(cell.CellValue.Text)],
-                    CellValues.InlineString => cell.InlineString.Text.Text,
-                    _ => cell.CellValue.Text,
-                };
+                    
+                if (cell.DataType.Value == CellValues.SharedString)
+                    return sharedStrings[Convert.ToInt32(cell.CellValue.Text)];
+
+                if (cell.DataType.Value == CellValues.InlineString)
+                    return cell.InlineString.Text.Text;
+
+                return cell.CellValue.Text;
+
             }
 
             int CellToColumnIndex(Cell cell)
@@ -165,8 +172,7 @@ namespace APSIM.Shared.Utilities
         }
 
         /// <summary>Returns true if extension matches an OpenXML Excel extension.</summary>
-        public static bool IsOpenXMLExcelFile(string filename)
-            => openXmlExtensions.Contains(Path.GetExtension(filename).ToLower());
+        public static bool IsOpenXMLExcelFile(string filename) => EXCEL_FORMATS_OPEN.Contains(Path.GetExtension(filename).ToLower());
 
     }
 }

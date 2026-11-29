@@ -1,10 +1,9 @@
 ﻿using APSIM.Cli.Options;
-using APSIM.Shared.Documentation;
+using APSIM.Documentation.Tag;
 using APSIM.Shared.Utilities;
 using CommandLine;
 using Models.Core;
 using Models.Core.Apsim710File;
-using Models.Core.ApsimFile;
 using Models.Core.Run;
 using System;
 using System.Collections.Generic;
@@ -70,7 +69,7 @@ namespace APSIM.Cli
                 Simulations sims = FileFormat.ReadFromFile<Simulations>(file,
                                         e => throw new Exception($"Error while trying to run {file}", e)).Model as Simulations;
 
-                Runner runner = new Runner(sims);
+                Runner runner = new Runner([sims]);
                 List<Exception> errors = runner.Run();
 
                 if (errors != null && errors.Count > 0)
@@ -107,7 +106,7 @@ namespace APSIM.Cli
 
                 string htmlFile = Path.ChangeExtension(file, ".html");
                 IEnumerable<ITag> tags = options.ParamsDocs ? InterfaceDocumentation.Document(model) : AutoDocumentation.Document(model);
-                string html = APSIM.Documentation.WebDocs.TagsToHTMLString(tags.ToList());
+                string html = APSIM.Documentation.WebDocs.TagsToHTMLString(tags.ToList(), model);
                 File.WriteAllText(htmlFile, html);
             }
         }

@@ -1,12 +1,11 @@
 {
   "$type": "Models.Core.Simulations, Models",
-  "Version": 194,
+  "Version": 221,
   "Name": "Simulations",
   "ResourceName": null,
   "Children": [
     {
       "$type": "Models.Storage.DataStore, Models",
-      "useFirebird": false,
       "CustomFileName": null,
       "Name": "DataStore",
       "ResourceName": null,
@@ -16,7 +15,6 @@
     },
     {
       "$type": "Models.Core.Simulation, Models",
-      "Descriptors": null,
       "Name": "UseDates",
       "ResourceName": null,
       "Children": [
@@ -42,7 +40,7 @@
         {
           "$type": "Models.Climate.Weather, Models",
           "ConstantsFile": null,
-          "FileName": "%root%/Examples/WeatherFiles/AU_Dalby.met",
+          "FileName": "WeatherFiles/AU_Dalby.met",
           "ExcelWorkSheetName": "",
           "Name": "Weather",
           "ResourceName": null,
@@ -80,6 +78,7 @@
           "Slope": 0.0,
           "AspectAngle": 0.0,
           "Altitude": 50.0,
+          "CanopyType": null,
           "Name": "Field",
           "ResourceName": null,
           "Children": [
@@ -87,13 +86,13 @@
               "$type": "Models.Report, Models",
               "VariableNames": [
                 "[Clock].Today",
-                "[Basic]",
-                "[StartDate]",
-                "[EndDate]",
-                "[StartAndEndDate]",
-                "[ReduceAnnual]",
-                "[ReduceOnce]",
-                "[ReduceTwice]"
+                "[Field].Basic",
+                "[Field].StartDate",
+                "[Field].EndDate",
+                "[Field].StartAndEndDate",
+                "[Field].ReduceAnnual",
+                "[Field].ReduceOnce",
+                "[Field].ReduceTwice"
               ],
               "EventNames": [
                 "[Clock].EndOfDay"
@@ -425,8 +424,6 @@
                     0.457070570557793,
                     0.452331759845006
                   ],
-                  "InitialPAWmm": 361.2454283127387,
-                  "RelativeTo": "LL15",
                   "FilledFromTop": false,
                   "Name": "Water",
                   "ResourceName": null,
@@ -554,6 +551,7 @@
                   "$type": "Models.Soils.SoilTemp.SoilTemperature, Models",
                   "Thickness": null,
                   "InitialValues": null,
+                  "InteractionsPerDay": 8,
                   "Name": "Temperature",
                   "ResourceName": null,
                   "Children": [],
@@ -672,7 +670,7 @@
               "Parameters": [
                 {
                   "Key": "Crop",
-                  "Value": "Wheat"
+                  "Value": "[Wheat]"
                 },
                 {
                   "Key": "StartDate",
@@ -684,11 +682,11 @@
                 },
                 {
                   "Key": "MinESW",
-                  "Value": "100.0"
+                  "Value": "100"
                 },
                 {
                   "Key": "MinRain",
-                  "Value": "25.0"
+                  "Value": "25"
                 },
                 {
                   "Key": "RainDays",
@@ -700,15 +698,15 @@
                 },
                 {
                   "Key": "SowingDepth",
-                  "Value": "30.0"
+                  "Value": "30"
                 },
                 {
                   "Key": "RowSpacing",
-                  "Value": "250.0"
+                  "Value": "250"
                 },
                 {
                   "Key": "Population",
-                  "Value": "120.0"
+                  "Value": "120"
                 }
               ],
               "Name": "Sow using a variable rule",
@@ -755,7 +753,7 @@
               "Parameters": [
                 {
                   "Key": "Crop",
-                  "Value": "Wheat"
+                  "Value": "[Wheat]"
                 },
                 {
                   "Key": "FertiliserType",
@@ -763,7 +761,7 @@
                 },
                 {
                   "Key": "Amount",
-                  "Value": "160.0"
+                  "Value": "160"
                 }
               ],
               "Name": "Fertilise at sowing",
@@ -818,6 +816,7 @@
             },
             {
               "$type": "Models.Functions.AccumulateFunctionGeneral, Models",
+              "AccumulateToday": false,
               "AccumulateEventName": null,
               "NameOfPlantToLink": null,
               "StartStageName": null,
@@ -854,6 +853,7 @@
             },
             {
               "$type": "Models.Functions.AccumulateFunctionGeneral, Models",
+              "AccumulateToday": false,
               "AccumulateEventName": null,
               "NameOfPlantToLink": null,
               "StartStageName": null,
@@ -890,6 +890,7 @@
             },
             {
               "$type": "Models.Functions.AccumulateFunctionGeneral, Models",
+              "AccumulateToday": false,
               "AccumulateEventName": null,
               "NameOfPlantToLink": null,
               "StartStageName": null,
@@ -926,6 +927,7 @@
             },
             {
               "$type": "Models.Functions.AccumulateFunctionGeneral, Models",
+              "AccumulateToday": false,
               "AccumulateEventName": null,
               "NameOfPlantToLink": null,
               "StartStageName": null,
@@ -962,6 +964,7 @@
             },
             {
               "$type": "Models.Functions.AccumulateFunctionGeneral, Models",
+              "AccumulateToday": false,
               "AccumulateEventName": null,
               "NameOfPlantToLink": null,
               "StartStageName": null,
@@ -1000,6 +1003,7 @@
             },
             {
               "$type": "Models.Functions.AccumulateFunctionGeneral, Models",
+              "AccumulateToday": false,
               "AccumulateEventName": null,
               "NameOfPlantToLink": null,
               "StartStageName": null,
@@ -1038,6 +1042,7 @@
             },
             {
               "$type": "Models.Functions.AccumulateFunctionGeneral, Models",
+              "AccumulateToday": false,
               "AccumulateEventName": null,
               "NameOfPlantToLink": null,
               "StartStageName": null,
@@ -1129,10 +1134,10 @@
               "LineThickness": 0,
               "TableName": "Report",
               "XFieldName": "Clock.Today",
-              "YFieldName": "Basic",
+              "YFieldName": "Field.Basic",
               "X2FieldName": null,
               "Y2FieldName": null,
-              "ShowInLegend": false,
+              "ShowInLegend": true,
               "IncludeSeriesNameInLegend": false,
               "Cumulative": false,
               "CumulativeX": false,
@@ -1158,10 +1163,10 @@
               "LineThickness": 0,
               "TableName": "Report",
               "XFieldName": "Clock.Today",
-              "YFieldName": "StartDate",
+              "YFieldName": "Field.StartDate",
               "X2FieldName": null,
               "Y2FieldName": null,
-              "ShowInLegend": false,
+              "ShowInLegend": true,
               "IncludeSeriesNameInLegend": false,
               "Cumulative": false,
               "CumulativeX": false,
@@ -1187,10 +1192,10 @@
               "LineThickness": 0,
               "TableName": "Report",
               "XFieldName": "Clock.Today",
-              "YFieldName": "EndDate",
+              "YFieldName": "Field.EndDate",
               "X2FieldName": null,
               "Y2FieldName": null,
-              "ShowInLegend": false,
+              "ShowInLegend": true,
               "IncludeSeriesNameInLegend": false,
               "Cumulative": false,
               "CumulativeX": false,
@@ -1216,10 +1221,10 @@
               "LineThickness": 0,
               "TableName": "Report",
               "XFieldName": "Clock.Today",
-              "YFieldName": "StartAndEndDate",
+              "YFieldName": "Field.StartAndEndDate",
               "X2FieldName": null,
               "Y2FieldName": null,
-              "ShowInLegend": false,
+              "ShowInLegend": true,
               "IncludeSeriesNameInLegend": false,
               "Cumulative": false,
               "CumulativeX": false,
@@ -1245,10 +1250,10 @@
               "LineThickness": 0,
               "TableName": "Report",
               "XFieldName": "Clock.Today",
-              "YFieldName": "ReduceAnnual",
+              "YFieldName": "Field.ReduceAnnual",
               "X2FieldName": null,
               "Y2FieldName": null,
-              "ShowInLegend": false,
+              "ShowInLegend": true,
               "IncludeSeriesNameInLegend": false,
               "Cumulative": false,
               "CumulativeX": false,
@@ -1274,10 +1279,10 @@
               "LineThickness": 0,
               "TableName": "Report",
               "XFieldName": "Clock.Today",
-              "YFieldName": "ReduceOnce",
+              "YFieldName": "Field.ReduceOnce",
               "X2FieldName": null,
               "Y2FieldName": null,
-              "ShowInLegend": false,
+              "ShowInLegend": true,
               "IncludeSeriesNameInLegend": false,
               "Cumulative": false,
               "CumulativeX": false,
@@ -1303,10 +1308,10 @@
               "LineThickness": 0,
               "TableName": "Report",
               "XFieldName": "Clock.Today",
-              "YFieldName": "ReduceTwice",
+              "YFieldName": "Field.ReduceTwice",
               "X2FieldName": null,
               "Y2FieldName": null,
-              "ShowInLegend": false,
+              "ShowInLegend": true,
               "IncludeSeriesNameInLegend": false,
               "Cumulative": false,
               "CumulativeX": false,
@@ -1327,7 +1332,6 @@
     },
     {
       "$type": "Models.Core.Simulation, Models",
-      "Descriptors": null,
       "Name": "UseEvents",
       "ResourceName": null,
       "Children": [
@@ -1353,7 +1357,7 @@
         {
           "$type": "Models.Climate.Weather, Models",
           "ConstantsFile": null,
-          "FileName": "%root%/Examples/WeatherFiles/AU_Dalby.met",
+          "FileName": "WeatherFiles/AU_Dalby.met",
           "ExcelWorkSheetName": "",
           "Name": "Weather",
           "ResourceName": null,
@@ -1391,6 +1395,7 @@
           "Slope": 0.0,
           "AspectAngle": 0.0,
           "Altitude": 50.0,
+          "CanopyType": null,
           "Name": "Field",
           "ResourceName": null,
           "Children": [
@@ -1398,11 +1403,11 @@
               "$type": "Models.Report, Models",
               "VariableNames": [
                 "[Clock].Today",
-                "[Basic]",
-                "[Start]",
-                "[End]",
-                "[StartAndEnd]",
-                "[Reduce]"
+                "[Field].Basic",
+                "[Field].Start",
+                "[Field].End",
+                "[Field].StartAndEnd",
+                "[Field].Reduce"
               ],
               "EventNames": [
                 "[Clock].EndOfDay"
@@ -1734,8 +1739,6 @@
                     0.457070570557793,
                     0.452331759845006
                   ],
-                  "InitialPAWmm": 361.2454283127387,
-                  "RelativeTo": "LL15",
                   "FilledFromTop": false,
                   "Name": "Water",
                   "ResourceName": null,
@@ -1863,6 +1866,7 @@
                   "$type": "Models.Soils.SoilTemp.SoilTemperature, Models",
                   "Thickness": null,
                   "InitialValues": null,
+                  "InteractionsPerDay": 8,
                   "Name": "Temperature",
                   "ResourceName": null,
                   "Children": [],
@@ -1981,7 +1985,7 @@
               "Parameters": [
                 {
                   "Key": "Crop",
-                  "Value": "Wheat"
+                  "Value": "[Wheat]"
                 },
                 {
                   "Key": "StartDate",
@@ -1993,11 +1997,11 @@
                 },
                 {
                   "Key": "MinESW",
-                  "Value": "100.0"
+                  "Value": "100"
                 },
                 {
                   "Key": "MinRain",
-                  "Value": "25.0"
+                  "Value": "25"
                 },
                 {
                   "Key": "RainDays",
@@ -2009,15 +2013,15 @@
                 },
                 {
                   "Key": "SowingDepth",
-                  "Value": "30.0"
+                  "Value": "30"
                 },
                 {
                   "Key": "RowSpacing",
-                  "Value": "250.0"
+                  "Value": "250"
                 },
                 {
                   "Key": "Population",
-                  "Value": "120.0"
+                  "Value": "120"
                 }
               ],
               "Name": "Sow using a variable rule",
@@ -2064,7 +2068,7 @@
               "Parameters": [
                 {
                   "Key": "Crop",
-                  "Value": "Wheat"
+                  "Value": "[Wheat]"
                 },
                 {
                   "Key": "FertiliserType",
@@ -2072,7 +2076,7 @@
                 },
                 {
                   "Key": "Amount",
-                  "Value": "160.0"
+                  "Value": "160"
                 }
               ],
               "Name": "Fertilise at sowing",
@@ -2127,6 +2131,7 @@
             },
             {
               "$type": "Models.Functions.AccumulateFunctionGeneral, Models",
+              "AccumulateToday": false,
               "AccumulateEventName": "[Clock].StartOfDay",
               "NameOfPlantToLink": null,
               "StartStageName": null,
@@ -2163,6 +2168,7 @@
             },
             {
               "$type": "Models.Functions.AccumulateFunctionGeneral, Models",
+              "AccumulateToday": false,
               "AccumulateEventName": null,
               "NameOfPlantToLink": null,
               "StartStageName": null,
@@ -2199,6 +2205,7 @@
             },
             {
               "$type": "Models.Functions.AccumulateFunctionGeneral, Models",
+              "AccumulateToday": false,
               "AccumulateEventName": null,
               "NameOfPlantToLink": null,
               "StartStageName": null,
@@ -2235,6 +2242,7 @@
             },
             {
               "$type": "Models.Functions.AccumulateFunctionGeneral, Models",
+              "AccumulateToday": false,
               "AccumulateEventName": null,
               "NameOfPlantToLink": null,
               "StartStageName": null,
@@ -2271,6 +2279,7 @@
             },
             {
               "$type": "Models.Functions.AccumulateFunctionGeneral, Models",
+              "AccumulateToday": false,
               "AccumulateEventName": null,
               "NameOfPlantToLink": null,
               "StartStageName": null,
@@ -2359,7 +2368,7 @@
               "LineThickness": 0,
               "TableName": "Report",
               "XFieldName": "Clock.Today",
-              "YFieldName": "Basic",
+              "YFieldName": "Field.Basic",
               "X2FieldName": null,
               "Y2FieldName": null,
               "ShowInLegend": true,
@@ -2388,7 +2397,7 @@
               "LineThickness": 0,
               "TableName": "Report",
               "XFieldName": "Clock.Today",
-              "YFieldName": "Start",
+              "YFieldName": "Field.Start",
               "X2FieldName": null,
               "Y2FieldName": null,
               "ShowInLegend": true,
@@ -2417,7 +2426,7 @@
               "LineThickness": 0,
               "TableName": "Report",
               "XFieldName": "Clock.Today",
-              "YFieldName": "End",
+              "YFieldName": "Field.End",
               "X2FieldName": null,
               "Y2FieldName": null,
               "ShowInLegend": true,
@@ -2446,7 +2455,7 @@
               "LineThickness": 0,
               "TableName": "Report",
               "XFieldName": "Clock.Today",
-              "YFieldName": "StartAndEnd",
+              "YFieldName": "Field.StartAndEnd",
               "X2FieldName": null,
               "Y2FieldName": null,
               "ShowInLegend": true,
@@ -2475,7 +2484,7 @@
               "LineThickness": 0,
               "TableName": "Report",
               "XFieldName": "Clock.Today",
-              "YFieldName": "Reduce",
+              "YFieldName": "Field.Reduce",
               "X2FieldName": null,
               "Y2FieldName": null,
               "ShowInLegend": true,
@@ -2499,7 +2508,6 @@
     },
     {
       "$type": "Models.Core.Simulation, Models",
-      "Descriptors": null,
       "Name": "CropStages",
       "ResourceName": null,
       "Children": [
@@ -2525,7 +2533,7 @@
         {
           "$type": "Models.Climate.Weather, Models",
           "ConstantsFile": null,
-          "FileName": "%root%/Examples/WeatherFiles/AU_Dalby.met",
+          "FileName": "WeatherFiles/AU_Dalby.met",
           "ExcelWorkSheetName": "",
           "Name": "Weather",
           "ResourceName": null,
@@ -2563,6 +2571,7 @@
           "Slope": 0.0,
           "AspectAngle": 0.0,
           "Altitude": 50.0,
+          "CanopyType": null,
           "Name": "Field",
           "ResourceName": null,
           "Children": [
@@ -2570,11 +2579,11 @@
               "$type": "Models.Report, Models",
               "VariableNames": [
                 "[Clock].Today",
-                "[Basic]",
-                "[Start]",
-                "[End]",
-                "[StartAndEnd]",
-                "[Reduce]"
+                "[Field].Basic",
+                "[Field].Start",
+                "[Field].End",
+                "[Field].StartAndEnd",
+                "[Field].Reduce"
               ],
               "EventNames": [
                 "[Clock].EndOfDay"
@@ -2906,8 +2915,6 @@
                     0.457070570557793,
                     0.452331759845006
                   ],
-                  "InitialPAWmm": 361.2454283127387,
-                  "RelativeTo": "LL15",
                   "FilledFromTop": false,
                   "Name": "Water",
                   "ResourceName": null,
@@ -3035,6 +3042,7 @@
                   "$type": "Models.Soils.SoilTemp.SoilTemperature, Models",
                   "Thickness": null,
                   "InitialValues": null,
+                  "InteractionsPerDay": 8,
                   "Name": "Temperature",
                   "ResourceName": null,
                   "Children": [],
@@ -3153,7 +3161,7 @@
               "Parameters": [
                 {
                   "Key": "Crop",
-                  "Value": "Wheat"
+                  "Value": "[Wheat]"
                 },
                 {
                   "Key": "StartDate",
@@ -3165,11 +3173,11 @@
                 },
                 {
                   "Key": "MinESW",
-                  "Value": "100.0"
+                  "Value": "100"
                 },
                 {
                   "Key": "MinRain",
-                  "Value": "25.0"
+                  "Value": "25"
                 },
                 {
                   "Key": "RainDays",
@@ -3181,15 +3189,15 @@
                 },
                 {
                   "Key": "SowingDepth",
-                  "Value": "30.0"
+                  "Value": "30"
                 },
                 {
                   "Key": "RowSpacing",
-                  "Value": "250.0"
+                  "Value": "250"
                 },
                 {
                   "Key": "Population",
-                  "Value": "120.0"
+                  "Value": "120"
                 }
               ],
               "Name": "Sow using a variable rule",
@@ -3236,7 +3244,7 @@
               "Parameters": [
                 {
                   "Key": "Crop",
-                  "Value": "Wheat"
+                  "Value": "[Wheat]"
                 },
                 {
                   "Key": "FertiliserType",
@@ -3244,7 +3252,7 @@
                 },
                 {
                   "Key": "Amount",
-                  "Value": "160.0"
+                  "Value": "160"
                 }
               ],
               "Name": "Fertilise at sowing",
@@ -3299,6 +3307,7 @@
             },
             {
               "$type": "Models.Functions.AccumulateFunctionGeneral, Models",
+              "AccumulateToday": false,
               "AccumulateEventName": "",
               "NameOfPlantToLink": null,
               "StartStageName": "",
@@ -3335,6 +3344,7 @@
             },
             {
               "$type": "Models.Functions.AccumulateFunctionGeneral, Models",
+              "AccumulateToday": false,
               "AccumulateEventName": null,
               "NameOfPlantToLink": "Wheat",
               "StartStageName": "DoubleRidge",
@@ -3371,6 +3381,7 @@
             },
             {
               "$type": "Models.Functions.AccumulateFunctionGeneral, Models",
+              "AccumulateToday": false,
               "AccumulateEventName": null,
               "NameOfPlantToLink": "Wheat",
               "StartStageName": null,
@@ -3407,6 +3418,7 @@
             },
             {
               "$type": "Models.Functions.AccumulateFunctionGeneral, Models",
+              "AccumulateToday": false,
               "AccumulateEventName": null,
               "NameOfPlantToLink": "Wheat",
               "StartStageName": "DoubleRidge",
@@ -3443,6 +3455,7 @@
             },
             {
               "$type": "Models.Functions.AccumulateFunctionGeneral, Models",
+              "AccumulateToday": false,
               "AccumulateEventName": null,
               "NameOfPlantToLink": "Wheat",
               "StartStageName": null,
@@ -3531,7 +3544,7 @@
               "LineThickness": 0,
               "TableName": "Report",
               "XFieldName": "Clock.Today",
-              "YFieldName": "Basic",
+              "YFieldName": "Field.Basic",
               "X2FieldName": null,
               "Y2FieldName": null,
               "ShowInLegend": true,
@@ -3560,7 +3573,7 @@
               "LineThickness": 0,
               "TableName": "Report",
               "XFieldName": "Clock.Today",
-              "YFieldName": "Start",
+              "YFieldName": "Field.Start",
               "X2FieldName": null,
               "Y2FieldName": null,
               "ShowInLegend": true,
@@ -3589,7 +3602,7 @@
               "LineThickness": 0,
               "TableName": "Report",
               "XFieldName": "Clock.Today",
-              "YFieldName": "End",
+              "YFieldName": "Field.End",
               "X2FieldName": null,
               "Y2FieldName": null,
               "ShowInLegend": true,
@@ -3618,7 +3631,7 @@
               "LineThickness": 0,
               "TableName": "Report",
               "XFieldName": "Clock.Today",
-              "YFieldName": "StartAndEnd",
+              "YFieldName": "Field.StartAndEnd",
               "X2FieldName": null,
               "Y2FieldName": null,
               "ShowInLegend": true,
@@ -3647,7 +3660,7 @@
               "LineThickness": 0,
               "TableName": "Report",
               "XFieldName": "Clock.Today",
-              "YFieldName": "Reduce",
+              "YFieldName": "Field.Reduce",
               "X2FieldName": null,
               "Y2FieldName": null,
               "ShowInLegend": true,

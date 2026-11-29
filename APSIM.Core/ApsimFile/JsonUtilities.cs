@@ -1,5 +1,6 @@
 ﻿using System.Globalization;
 using System.Text.RegularExpressions;
+using APSIM.Shared.Graphing;
 using Newtonsoft.Json.Linq;
 
 namespace APSIM.Core;
@@ -355,7 +356,7 @@ internal static class JsonUtilities
     }
 
     /// <summary>
-    /// Replaces the type a child node if it exists.
+    /// Replaces the type of a child node if it exists.
     /// </summary>
     /// <param name="node">Parent node.</param>
     /// <param name="currentType">Type of child model to replace, including full namespace</param>
@@ -364,6 +365,43 @@ internal static class JsonUtilities
     {
         foreach (JObject child in ChildrenRecursively(node, currentType))
             child["$type"] = child["$type"].ToString().Replace(currentType, newType);
+    }
+
+    /// <summary>
+    /// Replaces the type of a child property if it exists.
+    /// </summary>
+    /// <param name="root">Parent node.</param>
+    /// <param name="currentType">Type of property model to replace, including full namespace</param>
+    /// <param name="newType">New type of property model, including full namespace</param>
+    public static void ReplacePropertyValueModelType(
+    JObject root,
+    string currentType,
+    string newType)
+    {
+        foreach (JProperty prop in FindPropertiesWhoseValueIsType(root, currentType))
+        {
+            JObject valueObj = (JObject)prop.Value;
+            string typeText = valueObj["$type"]!.ToString();
+            valueObj["$type"] = typeText.Replace(currentType, newType);
+        }
+    }
+
+    /// <summary>
+    /// Find all properties of a given type in the structure below a node
+    /// </summary>
+    /// <param name="root">Parent node</param>
+    /// <param name="modelType">The model type to find, including full namespace</param>
+    /// <returns></returns>
+    public static IEnumerable<JProperty> FindPropertiesWhoseValueIsType(
+        JObject root,
+        string modelType)
+    {
+        return root
+            .DescendantsAndSelf()
+            .OfType<JProperty>()
+            .Where(p =>
+                p.Value is JObject valueObj &&
+                valueObj["$type"]?.ToString().StartsWith(modelType, StringComparison.Ordinal) == true);
     }
 
     /// <summary>
@@ -441,39 +479,44 @@ internal static class JsonUtilities
     /// <param name="replacePattern">The string to replace.</param>
     public static bool SearchReplaceGraphVariableNames(JObject graph, string searchPattern, string replacePattern)
     {
-
         bool replacementMade = false;
 
-        if (graph["XFieldName"] != null)
+        List<JObject> seriei= JsonUtilities.ChildrenOfType(graph, "Series");
+
+        foreach (JObject series in seriei)
         {
-            if (graph["XFieldName"].ToString().Contains(searchPattern))
+
+            if (series["XFieldName"] != null)
             {
-                graph["XFieldName"] = graph["XFieldName"].ToString().Replace(searchPattern, replacePattern);
-                replacementMade = true;
+                if (series["XFieldName"].ToString().Contains(searchPattern))
+                {
+                    series["XFieldName"] = series["XFieldName"].ToString().Replace(searchPattern, replacePattern);
+                    replacementMade = true;
+                }
             }
-        }
-        if (graph["X2FieldName"] != null)
-        {
-            if (graph["X2FieldName"].ToString().Contains(searchPattern))
+            if (series["X2FieldName"] != null)
             {
-                graph["X2FieldName"] = graph["X2FieldName"].ToString().Replace(searchPattern, replacePattern);
-                replacementMade = true;
+                if (series["X2FieldName"].ToString().Contains(searchPattern))
+                {
+                    series["X2FieldName"] = series["X2FieldName"].ToString().Replace(searchPattern, replacePattern);
+                    replacementMade = true;
+                }
             }
-        }
-        if (graph["YFieldName"] != null)
-        {
-            if (graph["YFieldName"].ToString().Contains(searchPattern))
+            if (series["YFieldName"] != null)
             {
-                graph["YFieldName"] = graph["YFieldName"].ToString().Replace(searchPattern, replacePattern);
-                replacementMade = true;
+                if (series["YFieldName"].ToString().Contains(searchPattern))
+                {
+                    series["YFieldName"] = series["YFieldName"].ToString().Replace(searchPattern, replacePattern);
+                    replacementMade = true;
+                }
             }
-        }
-        if (graph["Y2FieldName"] != null)
-        {
-            if (graph["Y2FieldName"].ToString().Contains(searchPattern))
+            if (series["Y2FieldName"] != null)
             {
-                graph["y2FieldName"] = graph["Y2FieldName"].ToString().Replace(searchPattern, replacePattern);
-                replacementMade = true;
+                if (series["Y2FieldName"].ToString().Contains(searchPattern))
+                {
+                    series["y2FieldName"] = series["Y2FieldName"].ToString().Replace(searchPattern, replacePattern);
+                    replacementMade = true;
+                }
             }
         }
 
@@ -862,5 +905,26 @@ internal static class JsonUtilities
     {
         var children = node["Children"] as JArray;
         children.Add(child);
+    }
+
+    /// <summary>
+    /// Update cultivar paths given a collection of old and new paths.
+    /// </summary>
+    /// <param name="cultivar">The cultivar json object.</param>
+    /// <param name="pathUpdates">The (old, new) cultivar paths.</param>
+    public static void UpdateCultivarPaths(JObject cultivar, IEnumerable<(string, string)> pathUpdates)
+    {
+        if (!cultivar["Command"].HasValues)
+            return;
+
+        foreach (JValue line in cultivar["Command"].Children())
+        {
+            var linestr = line.Value.ToString();
+            foreach (var (original, replacement) in pathUpdates)
+            {
+                linestr = linestr.Replace(original, replacement);
+            }
+            line.Value = linestr;
+        }
     }
 }

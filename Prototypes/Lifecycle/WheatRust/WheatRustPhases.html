@@ -1,0 +1,491 @@
+<title>Wheat Rust LifeCycle Phases</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* Layout: single reading column (~70ch) with a sticky section index; phases set off as bands keyed to their colour in the cycle diagram */
+:root {
+  --bg: #f6f7f4;
+  --surface: #ffffff;
+  --fg: #1d2420;
+  --muted: #5b665f;
+  --line: #d9ded8;
+  --rust: #b4511f;
+  --spore: #b8860b;
+  --infective: #8a5a9e;
+  --lesion: #b4511f;
+  --leaf: #3f7d4e;
+  --code-bg: #eef1ec;
+  --warn-bg: #fbf1e7;
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #141815; --surface: #1c211e; --fg: #e4e9e4; --muted: #9aa69e; --line: #2f3631;
+    --rust: #e3804f; --spore: #e0b84a; --infective: #c59ad6; --lesion: #e3804f; --leaf: #7cc08b;
+    --code-bg: #232924; --warn-bg: #2b221b; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #141815; --surface: #1c211e; --fg: #e4e9e4; --muted: #9aa69e; --line: #2f3631;
+  --rust: #e3804f; --spore: #e0b84a; --infective: #c59ad6; --lesion: #e3804f; --leaf: #7cc08b;
+  --code-bg: #232924; --warn-bg: #2b221b; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--fg);
+  font-family: var(--font-body); font-size: 16px; line-height: 1.6;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 0 64px;
+}
+.wrap { max-width: 860px; margin: 0 auto; }
+header.top { padding-block: 48px 24px; border-bottom: 1px solid var(--line); }
+.eyebrow { font-family: var(--font-mono); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--rust); }
+h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; line-height: 1.2; margin: 0; }
+h1 { font-size: clamp(30px, 5vw, 42px); font-weight: 700; margin-top: 8px; }
+h2 { font-size: 26px; font-weight: 600; }
+h3 { font-size: 18px; font-weight: 600; margin-top: 8px; }
+p { margin: 0; max-width: 68ch; }
+.lede { color: var(--muted); font-size: 17px; margin-top: 12px; }
+.meta { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 16px; font-size: 14px; color: var(--muted); }
+.meta code { font-size: 13px; }
+nav.toc {
+  position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5;
+  background: var(--bg); border-bottom: 1px solid var(--line);
+  display: flex; gap: 6px; overflow-x: auto; padding-block: 10px;
+}
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); }
+nav.toc a {
+  flex: none; font-size: 13px; text-decoration: none; color: var(--muted);
+  padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line);
+}
+nav.toc a:hover, nav.toc a:focus-visible { color: var(--fg); border-color: var(--muted); outline: none; }
+section { display: flex; flex-direction: column; gap: 14px; padding-block: 36px 8px; scroll-margin-top: 56px; }
+code, .mono { font-family: var(--font-mono); font-size: .88em; }
+:not(pre) > code { background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+pre {
+  margin: 0; background: var(--code-bg); border-radius: 6px; padding: 12px 14px;
+  overflow-x: auto; font-family: var(--font-mono); font-size: 13.5px; line-height: 1.55;
+}
+.tbl { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 14.5px; }
+th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-weight: 600; font-size: 12.5px; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+td.num, th.num { font-variant-numeric: tabular-nums; text-align: right; font-family: var(--font-mono); font-size: 13.5px; }
+ul, ol { margin: 0; padding-left: 22px; max-width: 68ch; }
+li + li { margin-top: 4px; }
+.diagram { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 12px; overflow-x: auto; }
+.diagram svg { display: block; width: 100%; min-width: 560px; height: auto; }
+.phase { border-left: 4px solid var(--c); padding-left: 18px; }
+.phase .tag { font-family: var(--font-mono); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--c); }
+.phase.spore { --c: var(--spore); }
+.phase.infective { --c: var(--infective); }
+.phase.lesion { --c: var(--lesion); }
+.kv { display: grid; grid-template-columns: 9.5em 1fr; gap: 6px 14px; font-size: 15px; }
+.kv > div:nth-child(odd) { font-weight: 600; }
+.kv > div { min-width: 0; }
+@media (max-width: 520px) { .kv { grid-template-columns: 1fr; } .kv > div:nth-child(even) { margin-bottom: 6px; } }
+.note { background: var(--warn-bg); border-radius: 6px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
+.note strong { color: var(--rust); }
+.muted { color: var(--muted); }
+footer { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <div class="eyebrow">APSIM Next Gen · LifeCycle prototype · Rust2026V1</div>
+    <h1>Wheat rust LifeCycle phases</h1>
+    <p class="lede">How the Spore, Infective and Lesion phases of the wheat rust prototype work: what drives each phase, how individuals move between them, and how lesions feed back to new spores and reduce the crop's leaf area.</p>
+    <div class="meta">
+      <span>File: <code>Prototypes/Lifecycle/WheatRust/Rust2026V1.apsimx</code></span>
+      <span>Node: <code>Wheat_rust / Field / LifeCycle</code></span>
+      <span>Ported from: <code>wheatRust2.apsimx</code></span>
+      <span><a href="WheatRustPhases_zh.html">中文版</a></span>
+    </div>
+  </header>
+
+  <nav class="toc" aria-label="Sections">
+    <a href="#cycle">Cycle</a>
+    <a href="#framework">How a phase works</a>
+    <a href="#order">Daily order</a>
+    <a href="#spore">Spore</a>
+    <a href="#infective">Infective</a>
+    <a href="#lesion">Lesion</a>
+    <a href="#progeny">ProgenyDestination</a>
+    <a href="#expansion">LesionExpansion</a>
+    <a href="#severity">Severity</a>
+    <a href="#humidity">Humidity9am</a>
+    <a href="#infestation">Infestations</a>
+    <a href="#outputs">Outputs</a>
+    <a href="#calibration">Calibration</a>
+  </nav>
+
+  <section id="cycle">
+    <h2>The cycle</h2>
+    <p>Populations are individuals per m² of ground. Every parameter value is a prototype placeholder (taken from wheatRust2 where one existed) and still needs calibration.</p>
+    <div class="diagram" role="img" aria-label="Spore graduates to Infective on wet days with green leaf; Infective graduates to Lesion after a temperature-driven latent period; Lesion produces spores back into Spore and reduces wheat leaf area; infestations add spores to Spore.">
+      <svg viewBox="0 0 760 250" xmlns="http://www.w3.org/2000/svg" font-family="IBM Plex Sans, Segoe UI, sans-serif">
+        <defs>
+          <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" style="fill: var(--muted)"></path>
+          </marker>
+        </defs>
+        <!-- infestation -->
+        <text x="95" y="24" text-anchor="middle" font-size="12" style="fill: var(--muted)">Infestation</text>
+        <text x="95" y="39" text-anchor="middle" font-size="11" style="fill: var(--muted)">5 Jun + 100/day</text>
+        <line x1="95" y1="46" x2="95" y2="78" stroke-width="1.5" style="stroke: var(--muted)" marker-end="url(#ah)"></line>
+        <!-- boxes -->
+        <rect x="20" y="82" width="150" height="62" rx="8" style="fill: var(--surface); stroke: var(--spore)" stroke-width="2"></rect>
+        <text x="95" y="111" text-anchor="middle" font-size="17" font-weight="600" style="fill: var(--fg)">Spore</text>
+        <text x="95" y="130" text-anchor="middle" font-size="11.5" style="fill: var(--muted)">on canopy</text>
+        <rect x="305" y="82" width="150" height="62" rx="8" style="fill: var(--surface); stroke: var(--infective)" stroke-width="2"></rect>
+        <text x="380" y="111" text-anchor="middle" font-size="17" font-weight="600" style="fill: var(--fg)">Infective</text>
+        <text x="380" y="130" text-anchor="middle" font-size="11.5" style="fill: var(--muted)">latent infection</text>
+        <rect x="590" y="82" width="150" height="62" rx="8" style="fill: var(--surface); stroke: var(--lesion)" stroke-width="2"></rect>
+        <text x="665" y="111" text-anchor="middle" font-size="17" font-weight="600" style="fill: var(--fg)">Lesion</text>
+        <text x="665" y="130" text-anchor="middle" font-size="11.5" style="fill: var(--muted)">sporulating pustule</text>
+        <!-- graduation arrows -->
+        <line x1="172" y1="113" x2="301" y2="113" stroke-width="1.5" style="stroke: var(--muted)" marker-end="url(#ah)"></line>
+        <text x="236" y="102" text-anchor="middle" font-size="11.5" style="fill: var(--fg)">wet day + green leaf</text>
+        <line x1="457" y1="113" x2="586" y2="113" stroke-width="1.5" style="stroke: var(--muted)" marker-end="url(#ah)"></line>
+        <text x="521" y="102" text-anchor="middle" font-size="11.5" style="fill: var(--fg)">latent period (MeanT)</text>
+        <!-- sporulation loop -->
+        <path d="M640,146 C640,215 120,215 95,150" fill="none" stroke-width="1.5" stroke-dasharray="5 4" style="stroke: var(--rust)" marker-end="url(#ah)"></path>
+        <text x="380" y="214" text-anchor="middle" font-size="12" style="fill: var(--rust)">sporulation (Reproduction → Spore)</text>
+        <!-- damage -->
+        <line x1="700" y1="146" x2="700" y2="196" stroke-width="1.5" style="stroke: var(--leaf)" marker-end="url(#ah)"></line>
+        <text x="700" y="214" text-anchor="middle" font-size="12" style="fill: var(--leaf)">− Wheat.Leaf LAI</text>
+        <!-- death -->
+        <text x="665" y="66" text-anchor="middle" font-size="11" style="fill: var(--muted)">dies at end of lifespan</text>
+      </svg>
+    </div>
+  </section>
+
+  <section id="framework">
+    <h2>How a LifeCyclePhase works</h2>
+    <p>A <code>LifeCycle</code> holds an ordered list of <code>LifeCyclePhase</code> children. Each phase holds <strong>cohorts</strong>: groups of individuals that entered the phase on the same day. Each cohort tracks its <code>Population</code>, its <code>ChronologicalAge</code> (days in the phase) and its <code>PhysiologicalAge</code> (progress through the phase, from 0 to 1).</p>
+    <p>Each phase must have four child functions, found by name:</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Child</th><th>Returns</th><th>Applied as</th></tr></thead>
+      <tbody>
+        <tr><td><code>Development</code></td><td>Daily increase in physiological age (0–1)</td><td><code>PhysAge = min(1, PhysAge + Development)</code></td></tr>
+        <tr><td><code>Mortality</code></td><td>The <strong>number</strong> of individuals that die, not a fraction</td><td><code>Population −= Mortality</code></td></tr>
+        <tr><td><code>Reproduction</code></td><td>The number of progeny</td><td>Sent to the phase named in a <code>ProgenyDestinationPhase</code> child</td></tr>
+        <tr><td><code>Migration</code></td><td>The number of emigrants</td><td>Sent to a <code>MigrantDestinationPhase</code> (always 0 here)</td></tr>
+      </tbody>
+    </table></div>
+    <p>Because <code>Mortality</code> must be a count, every mortality function in this model is <code>CohortPopulation × MortalityRate</code>. <code>CohortPopulation</code> reads <code>[&lt;Phase&gt;].CurrentCohort.Population</code>.</p>
+    <h3>What happens to each cohort every day</h3>
+    <ol>
+      <li><code>ChronologicalAge</code> increases by 1.</li>
+      <li>Development is added to physiological age.</li>
+      <li>Mortality is subtracted from the population.</li>
+      <li>Reproduction and migration are calculated. Progeny become new cohorts, at age 0, in the destination phase.</li>
+      <li>A cohort with physiological age ≥ 1 <strong>graduates</strong>: its whole population moves into one new cohort in the next phase in child order. In the last phase (Lesion), graduating individuals die.</li>
+      <li>Cohorts with fewer than 0.001 individuals are removed.</li>
+    </ol>
+    <p>Phases are processed in order (Spore, Infective, Lesion), so spores that graduate today are processed by Infective on the same day.</p>
+  </section>
+
+  <section id="order">
+    <h2>Daily event order</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Clock event</th><th>What happens in this model</th></tr></thead>
+      <tbody>
+        <tr><td><code>StartOfDay</code></td><td>Infestation models add spores to Spore</td></tr>
+        <tr><td><code>DoManagement</code></td><td>Sowing, fertiliser and harvest scripts run</td></tr>
+        <tr><td><code>DoPestDiseaseDamage</code></td><td>Lesions reduce wheat LAI, using the previous day's lesion numbers</td></tr>
+        <tr><td><code>DoPhenology</code> … <code>DoActualPlantGrowth</code></td><td>Wheat grows</td></tr>
+        <tr><td><code>DoLifecycle</code></td><td>Spore, Infective and Lesion are processed</td></tr>
+        <tr><td><code>EndOfDay</code></td><td><code>RustReport</code> writes a row</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section id="spore" class="phase spore">
+    <div class="tag">Phase 1</div>
+    <h2>Spore</h2>
+    <p>Urediniospores deposited on the crop canopy. They come from two Infestation models (<code>Initial Infestation Spore</code>: 100 spores on 5 June, arriving at physiological age 0.2; <code>Ongoing Infestation Spore</code>: 100 spores every day) and from Lesion sporulation (see <a href="#infestation">Infestations</a> and <a href="#progeny">ProgenyDestinationPhase</a>).</p>
+    <h3>Development</h3>
+    <pre>Transfer    = LeafWetness × LAISwitch
+LeafWetness = 1 if [Weather].Rain ≥ 1.6 mm, else 0
+LAISwitch   = 1 if [Wheat].Leaf.LAI &gt; 0.001, else 0</pre>
+    <p>The result is either 0 or 1. On a wet day when the crop has green leaf, every Spore cohort reaches age 1 and graduates to Infective. On other days spores wait and die off.</p>
+    <h3>Mortality</h3>
+    <pre>rate = 1 − (1 − dailyMortRate)(1 − MaxTemp)(1 − MinTemp)(1 − GSinducedMortality)(1 − NoHost)</pre>
+    <div class="tbl"><table>
+      <thead><tr><th>Factor</th><th>Driver</th><th>Response</th></tr></thead>
+      <tbody>
+        <tr><td><code>dailyMortRate</code></td><td>constant</td><td>0.5 per day</td></tr>
+        <tr><td><code>MaxTemp</code></td><td><code>[Weather].MaxT</code></td><td>0 up to 30 °C, rising to 1 at 35 °C</td></tr>
+        <tr><td><code>MinTemp</code></td><td><code>[Weather].MinT</code></td><td>1 at −2 °C, 0.5 at −1 °C, 0 at 0 °C and above</td></tr>
+        <tr><td><code>GSinducedMortality</code></td><td>Zadok stage</td><td>0 up to Zadok 89, 0.5 from Zadok 90</td></tr>
+        <tr><td><code>NoHost</code></td><td><code>[Wheat].Leaf.LAI</code></td><td>1 when there is no leaf, 0 when LAI &gt; 0.001</td></tr>
+      </tbody>
+    </table></div>
+    <p>Each factor is an independent daily probability of death, and they combine as 1 − Π(1 − p). Mortality is applied before graduation, so on a wet day the day's deaths are taken first and the survivors graduate.</p>
+    <div class="kv"><div>Reproduction</div><div>0</div><div>Migration</div><div>0</div></div>
+  </section>
+
+  <section id="infective" class="phase infective">
+    <div class="tag">Phase 2</div>
+    <h2>Infective</h2>
+    <p>Germinated spores that have entered the leaf: latent infections that are not yet sporulating.</p>
+    <h3>Development</h3>
+    <p>A linear interpolation on <code>[Weather].MeanT</code>. This gives a latent period of about 5 days at 15 °C and 2.5 days at 25 °C, with no development below 5 °C or at 30 °C and above. At age 1 the cohort graduates to Lesion.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>MeanT (°C)</th><th class="num">0</th><th class="num">5</th><th class="num">15</th><th class="num">25</th><th class="num">30</th></tr></thead>
+      <tbody><tr><td>Rate (per day)</td><td class="num">0</td><td class="num">0</td><td class="num">0.2</td><td class="num">0.4</td><td class="num">0</td></tr></tbody>
+    </table></div>
+    <h3>Mortality</h3>
+    <pre>rate = 1 − (1 − LAISwitch)(1 − Establishment)(1 − Moisture9am)(1 − GSinducedMortality)</pre>
+    <div class="tbl"><table>
+      <thead><tr><th>Factor</th><th>Driver</th><th>Response</th></tr></thead>
+      <tbody>
+        <tr><td><code>LAISwitch</code></td><td><code>[Wheat].Leaf.LAI</code></td><td>1 when there is no leaf, otherwise 0</td></tr>
+        <tr><td><code>Establishment</code></td><td>Switch × resistance</td><td>Resistance mortality on the first day in the phase only</td></tr>
+        <tr><td><code>Moisture9am</code></td><td><code>[Humidity9am]</code>, estimated 9am RH (%)</td><td>1 below 70 % RH, falling to 0 at 80 % RH and above</td></tr>
+        <tr><td><code>GSinducedMortality</code></td><td>Zadok stage</td><td>0 below 89.9, 1 from 90</td></tr>
+      </tbody>
+    </table></div>
+    <p><code>EstablishmentSwitch</code> reads the cohort's <code>ChronologicalAge</code>. It is 1 on the cohort's first day in the phase and 0 afterwards, which reproduces the one-off establishment mortality of the old model. <code>MortalityDueToResistance</code> maps the cultivar's <code>ResistanceRating</code> to a mortality:</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Resistance rating</th><th class="num">0</th><th class="num">1</th><th class="num">2 (default)</th><th class="num">4</th><th class="num">12.1</th></tr></thead>
+      <tbody><tr><td>Establishment mortality</td><td class="num">0.99</td><td class="num">0.90</td><td class="num">0.87</td><td class="num">0.81</td><td class="num">0</td></tr></tbody>
+    </table></div>
+    <p class="muted"><code>[Humidity9am]</code> is a function in the Field. It estimates 9am air temperature from MinT and MaxT, works out the saturation vapour pressure at that temperature, and divides <code>[Weather].VP</code> by it, capped at 100 % (Eccel, 2012). See <a href="#humidity">Humidity9am</a> for the full calculation.</p>
+    <div class="kv"><div>Reproduction</div><div>0</div><div>Migration</div><div>0</div></div>
+  </section>
+
+  <section id="lesion" class="phase lesion">
+    <div class="tag">Phase 3 · last phase</div>
+    <h2>Lesion</h2>
+    <p>Sporulating pustules on the leaf. A lesion does three things while it is alive: it releases spores, it takes green leaf area out of the canopy, and it dies at the end of its lifespan. Because Lesion is the last phase, a cohort that reaches physiological age 1 dies rather than graduating.</p>
+
+    <h3>What sits inside the Lesion phase</h3>
+    <div class="tbl"><table>
+      <thead><tr><th>Child</th><th>Type</th><th>Job</th><th>Who uses it</th></tr></thead>
+      <tbody>
+        <tr><td><code>Development</code></td><td>DivideFunction</td><td>Daily rise in physiological age (1 / 20 days)</td><td>The phase, linked by name</td></tr>
+        <tr><td><code>Mortality</code></td><td>MultiplyFunction</td><td>Number of lesions dying today</td><td>The phase, linked by name</td></tr>
+        <tr><td><code>Reproduction</code></td><td>MultiplyFunction</td><td>Spores released today</td><td>The phase, linked by name</td></tr>
+        <tr><td><code>Migration</code></td><td>Constant 0</td><td>No lesions leave</td><td>The phase, linked by name</td></tr>
+        <tr><td><code>ProgenyDestinationPhase</code></td><td>ProgenyDestinationPhase</td><td>Says where the released spores go</td><td>The phase, found by type (<a href="#progeny">details</a>)</td></tr>
+        <tr><td><code>LesionExpansion</code></td><td>PlantOrganFunctionalDimensionReduction</td><td>Removes green leaf area from the wheat</td><td>Runs itself at <code>DoPestDiseaseDamage</code> (<a href="#expansion">details</a>)</td></tr>
+        <tr><td><code>Severity</code></td><td>MinimumFunction</td><td>Proportion of green leaf covered by lesions</td><td><code>SeverityLimit</code> and the report (<a href="#severity">details</a>)</td></tr>
+      </tbody>
+    </table></div>
+
+    <h3>How a lesion cohort arrives</h3>
+    <p>Each day, all the Infective individuals that finish their latent period are pooled into <strong>one</strong> new Lesion cohort, starting at chronological age 0 and physiological age 0. Phases run in order (Spore → Infective → Lesion), so this new cohort is processed later the same day: on its first day it reaches physiological age 0.05 and already releases some spores.</p>
+
+    <h3>What happens to each lesion cohort every day</h3>
+    <ol>
+      <li><strong>Age.</strong> Chronological age rises by 1 day. Physiological age rises by <code>Development</code> = 1 / <code>LesionLifespan</code> = 0.05.</li>
+      <li><strong>Deaths.</strong> <code>Mortality</code> = cohort population × rate, where rate = 1 − (1 − <code>LAISwitch</code>)(1 − <code>GSinducedMortality</code>). The rate is 0 while the crop has green leaf and is before Zadok 90, and 1 (every lesion dies) when there is no leaf or the crop reaches Zadok 90.</li>
+      <li><strong>Sporulation.</strong> <code>Reproduction</code> is calculated from the cohort's population <em>after</em> today's deaths:
+        <pre>spores = CohortPopulation × SporulationRate × AgeFactor × SeverityLimit</pre>
+      </li>
+      <li><strong>Spores sent on.</strong> Spores from all cohorts are added up and passed to the Spore phase through <a href="#progeny"><code>ProgenyDestinationPhase</code></a>.</li>
+      <li><strong>End of life.</strong> A cohort whose physiological age has reached 1 is removed and its lesions are counted as deaths. So is any cohort with fewer than 0.001 lesions left.</li>
+    </ol>
+
+    <h3>Reproduction terms</h3>
+    <div class="tbl"><table>
+      <thead><tr><th>Term</th><th>Value or driver</th><th>Meaning</th></tr></thead>
+      <tbody>
+        <tr><td><code>CohortPopulation</code></td><td><code>[Lesion].CurrentCohort.Population</code></td><td>Lesions alive in this cohort</td></tr>
+        <tr><td><code>SporulationRate</code></td><td>10 spores per lesion per day</td><td>Spores released by a mature lesion</td></tr>
+        <tr><td><code>AgeFactor</code></td><td>Cohort physiological age</td><td>0 at age 0, rising to 1 at age 0.1 (day 2), then 1. A young pustule has not opened fully yet.</td></tr>
+        <tr><td><code>SeverityLimit</code></td><td><a href="#severity"><code>[Severity]</code></a></td><td>1 − Severity. Release falls as the leaf fills with lesions (less room for new pustules).</td></tr>
+      </tbody>
+    </table></div>
+
+    <h3>One lesion's life (no deaths, low severity)</h3>
+    <div class="tbl"><table>
+      <thead><tr><th>Day in phase</th><th class="num">1</th><th class="num">2</th><th class="num">3 … 19</th><th class="num">20</th></tr></thead>
+      <tbody>
+        <tr><td>Physiological age</td><td class="num">0.05</td><td class="num">0.10</td><td class="num">0.15 … 0.95</td><td class="num">1.00</td></tr>
+        <tr><td><code>AgeFactor</code></td><td class="num">0.5</td><td class="num">1</td><td class="num">1</td><td class="num">1</td></tr>
+        <tr><td>Spores released</td><td class="num">5</td><td class="num">10</td><td class="num">10 per day</td><td class="num">10, then dies</td></tr>
+        <tr><td>Leaf area removed (cm²)</td><td class="num">0 (starts next day)</td><td class="num">0.04</td><td class="num">0.04 per day</td><td class="num">0.04</td></tr>
+      </tbody>
+    </table></div>
+    <p>Over its life one lesion releases about 195 spores and removes about 0.76 cm² of green leaf (0.04 cm² on each of days 2–20, because <code>LesionExpansion</code> uses the lesions alive at the end of the previous day). This is a useful check when calibrating <code>SporulationRate</code>, <code>LesionLifespan</code> and <code>LesionExpansionRate</code>.</p>
+    <div class="kv"><div>Migration</div><div>0</div></div>
+  </section>
+
+  <section id="progeny" class="phase lesion">
+    <div class="tag">Lesion · child</div>
+    <h2>ProgenyDestinationPhase</h2>
+    <p>This small component closes the disease loop. It tells the Lesion phase where to put the spores its <code>Reproduction</code> function produces. Without it, the simulation stops with the error “is predicting values for reproduction but has no ProgenyDestinationPhase specified”.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Setting</th><th>Value in this model</th><th>Meaning</th></tr></thead>
+      <tbody>
+        <tr><td><code>NameOfLifeCycleForProgeny</code></td><td><code>LifeCycle</code></td><td>The life cycle that receives the spores. It must be in the same Zone (the <code>Field</code>).</td></tr>
+        <tr><td><code>NameOfPhaseForProgeny</code></td><td><code>Spore</code></td><td>The phase inside that life cycle that receives them</td></tr>
+        <tr><td><code>ProportionOfProgeny</code> (optional child function)</td><td>not present, so 1.0</td><td>Share of the spores sent to this destination</td></tr>
+      </tbody>
+    </table></div>
+    <h3>How it works each day</h3>
+    <pre>Progeny  = Σ over lesion cohorts ( Reproduction )
+arrivals = Progeny × ProportionOfProgeny          (= Progeny here)
+→ one new Spore cohort: Population = arrivals, ChronologicalAge = 0, PhysiologicalAge = 0</pre>
+    <ul>
+      <li><strong>Timing.</strong> Spore has already been processed today, before Lesion, so the new spores are first handled <em>tomorrow</em>. Tomorrow they suffer the 50 % daily spore mortality, and they move to Infective if tomorrow is wet.</li>
+      <li><strong>Several destinations.</strong> A phase can hold more than one <code>ProgenyDestinationPhase</code>, each with its own <code>ProportionOfProgeny</code>; the shares must add up to 1 or the run stops with an error. For example, 0.8 could stay in this field's Spore phase and 0.2 could go to a rust life cycle in another field, to represent spores blown away.</li>
+      <li><strong>Reported as</strong> <code>[LifeCycle].Lesion.Progeny</code> (spores released today) and shown in the <code>Sporulation</code> graph series.</li>
+    </ul>
+  </section>
+
+  <section id="expansion" class="phase lesion">
+    <div class="tag">Lesion · child</div>
+    <h2>LesionExpansion</h2>
+    <p>A <code>PlantOrganFunctionalDimensionReduction</code>: a component for diseases that take away an organ's working area without eating its biomass. Here, rust pustules cover leaf and stop it intercepting light. <code>HostOrganName</code> is <code>Wheat.Leaf</code>.</p>
+    <h3>When it runs</h3>
+    <p>At the <code>DoPestDiseaseDamage</code> event each day. This is before the wheat captures light and grows, and before today's life cycle step, so it uses the lesions alive at the end of yesterday.</p>
+    <h3>What it calculates</h3>
+    <p>The component finds its <em>parent phase</em> (the phase it sits in, Lesion), goes through each lesion cohort, and adds up the leaf area lost:</p>
+    <pre>ΔLAI = Σ over lesion cohorts ( Population × DimensionReductionPerIndividual )
+Wheat.Leaf.LAI = LAI − ΔLAI</pre>
+    <p><code>DimensionReductionPerIndividual</code> is the leaf area (m² per m² ground) one lesion removes today. It is the smaller of two values:</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Part</th><th>Calculation</th><th>Meaning</th></tr></thead>
+      <tbody>
+        <tr><td><code>PotentialReductionPerLesion</code></td><td><code>LesionExpansionRate</code> 0.04 cm²/day × <code>CmToM2</code> 0.0001 × <code>LAISwitch</code></td><td>How much leaf one lesion would cover today. <code>LAISwitch</code> stops damage when there is no leaf.</td></tr>
+        <tr><td><code>MaxReductionPerLesion</code></td><td><code>LAI</code> × <code>MaxDailyLeafLossFraction</code> 0.5 ÷ max(<code>Lesion.TotalPopulation</code>, 1)</td><td>A cap: all lesions together can remove at most half of today's green LAI</td></tr>
+      </tbody>
+    </table></div>
+    <p>Example: 1,000 lesions per m² remove 1,000 × 0.04 × 0.0001 = 0.004 m² of leaf per m² ground per day. The cap only starts to bind at very high lesion numbers (it was needed in the test with dry-morning mortality lowered to 0.2, where lesions passed 45,000 per m²). Without it the leaf model is given a negative LAI and the wheat simulation crashes.</p>
+    <h3>What the wheat does with it</h3>
+    <ol>
+      <li>The PMF <code>Leaf</code> takes the same proportion of green area from every leaf cohort (every leaf layer) and moves it to <strong>dead</strong> leaf area (<code>LAIDead</code>).</li>
+      <li>No leaf weight or nitrogen is removed. The leaf keeps its biomass but has less green area.</li>
+      <li>The same day, MicroClimate uses the smaller green LAI (with the dead area still shading) to calculate light interception. Less intercepted light means less growth through RUE, and a lower transpiration demand.</li>
+      <li>The lost area does not grow back. New leaf area is added on top of the reduced canopy.</li>
+    </ol>
+    <p class="muted">So in this model rust reduces yield only through shading. Uptake of sugars and nitrogen by the pustules, and earlier leaf senescence, are not represented.</p>
+  </section>
+
+  <section id="severity" class="phase lesion">
+    <div class="tag">Lesion · child</div>
+    <h2>Severity</h2>
+    <p>The proportion of today's green leaf area that is covered by living lesions (0–1). It is a normal function sitting under Lesion. The life cycle framework does not use it itself; it is worked out whenever something asks for <code>[Severity]</code>: the <code>SeverityLimit</code> in Reproduction, the report and the graphs.</p>
+    <pre>LesionAreaIndex = Lesion.TotalPopulation × LesionArea × CmToM2      (m² lesion per m² ground)
+LAIAvailable    = max(Wheat.Leaf.LAI, 0.001)
+Severity        = min(1, LesionAreaIndex / LAIAvailable)</pre>
+    <div class="tbl"><table>
+      <thead><tr><th>Part</th><th>Value</th><th>Meaning</th></tr></thead>
+      <tbody>
+        <tr><td><code>Lesion.TotalPopulation</code></td><td>lesions / m² ground</td><td>All living lesions, summed over cohorts</td></tr>
+        <tr><td><code>LesionArea</code></td><td>0.02 cm² per lesion</td><td>Area of one pustule (old <code>LESA</code> constant)</td></tr>
+        <tr><td><code>CmToM2</code></td><td>0.0001</td><td>cm² → m²</td></tr>
+        <tr><td><code>LAIAvailable</code></td><td>at least 0.001</td><td>Green leaf area; the floor avoids dividing by 0</td></tr>
+        <tr><td>Constant 1</td><td>1</td><td>Severity can not exceed 100 %</td></tr>
+      </tbody>
+    </table></div>
+    <p>Example: 765 lesions per m² on a canopy with LAI 3 gives 765 × 0.02 × 0.0001 / 3 = 0.0005, or 0.05 % of the leaf.</p>
+    <h3>Things to know</h3>
+    <ul>
+      <li><strong>No memory.</strong> It is recalculated from today's living lesions and today's LAI. Leaf area already lost to <code>LesionExpansion</code> is not counted.</li>
+      <li><strong>Two lesion areas.</strong> Severity uses a fixed 0.02 cm² per lesion, while <code>LesionExpansion</code> removes 0.04 cm² per lesion per day. The two values are not linked, so check them together when calibrating.</li>
+      <li><strong>End of season jump.</strong> As the crop senesces, LAI falls towards 0.001 while lesions remain, so Severity can jump on the last days (it reached 0.034 on the final day of the constant 12 °C run). This is an artefact of dividing by a very small LAI.</li>
+    </ul>
+  </section>
+
+  <section id="humidity" class="phase infective">
+    <div class="tag">Driver of Infective mortality</div>
+    <h2>Humidity9am</h2>
+    <p>An estimate of the relative humidity at 9 am (%), worked out from the daily weather. It sits in the <code>Field</code>, is used by the Infective <code>Moisture9am</code> mortality, and is reported as <code>RH9am</code>. Met files hold vapour pressure but not humidity, so it has to be calculated (Eccel, 2012).</p>
+    <h3>Calculation</h3>
+    <pre>Temp9am = MinT + t_fract × (MaxT − MinT)                   t_fract = 0.77345
+es      = 6.1078 × exp(17.269 × Temp9am / (273.3 + Temp9am)) × 0.1   saturation vapour pressure, kPa
+RH      = 100 × (VP × 0.1) / es                             VP from the met file in hPa, × 0.1 → kPa
+Humidity9am = min(RH, 100)</pre>
+    <ol>
+      <li><strong>9 am temperature</strong> is placed between the day's minimum and maximum.</li>
+      <li><strong>Saturation vapour pressure</strong> (how much water the air could hold) is calculated at that temperature.</li>
+      <li><strong>Relative humidity</strong> is the actual vapour pressure divided by the saturation value, capped at 100 %.</li>
+    </ol>
+    <p>Example: MinT 10 °C, MaxT 20 °C, VP 12 hPa gives Temp9am 17.7 °C, es 1.75 kPa and RH 68.6 %. That is just below 70 %, so every infection in the Infective phase dies that day through <code>Moisture9am</code>. The rule applies to all Infective cohorts every day, not only new ones.</p>
+    <h3>How it drives infection deaths</h3>
+    <div class="tbl"><table>
+      <thead><tr><th>RH9am (%)</th><th class="num">0–69.9</th><th class="num">70</th><th class="num">75</th><th class="num">80–100</th></tr></thead>
+      <tbody><tr><td><code>Moisture9am</code> mortality</td><td class="num">1</td><td class="num">1</td><td class="num">0.5</td><td class="num">0</td></tr></tbody>
+    </table></div>
+    <p>Because humidity depends on temperature, cool weather gives high RH9am. In the constant-temperature met files MinT = MaxT, so Temp9am is simply that temperature.</p>
+    <div class="note">
+      <p><strong>Two things to check in this function (not changed in the model).</strong></p>
+      <ul>
+        <li><strong>273.3 vs 237.3.</strong> The <code>es</code> expression uses 273.3, but the memo beside it (and the standard Magnus formula) uses 237.3. With 273.3, es is lower and RH higher than the standard formula gives: with 237.3, RH in the example above would be 59 % instead of 68.6 %. This matters because the 70 % threshold decides whether infections live or die.</li>
+        <li><strong><code>t_fract</code> = 0.77.</strong> This puts the 9 am temperature about three quarters of the way from MinT to MaxT, which seems warm for 9 am and gives lower RH. Worth checking against Eccel (2012).</li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="infestation" class="phase spore">
+    <div class="tag">Source of spores</div>
+    <h2>Initial and Ongoing Infestation Spore</h2>
+    <p>The rust life cycle starts empty. Spores come in from outside the field through two <code>Infestation</code> components in the <code>Field</code>. At <code>StartOfDay</code> each one checks whether today is an infestation day; if it is, it asks the life cycle to add one new cohort of <code>NumberOfImmigrants</code> spores to the Spore phase.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Setting</th><th>Initial Infestation Spore</th><th>Ongoing Infestation Spore</th></tr></thead>
+      <tbody>
+        <tr><td><code>TypeOfInfestation</code></td><td>OnDate (1)</td><td>Continuous (3)</td></tr>
+        <tr><td>When</td><td>Every 5 June (<code>InfestationDate</code> = 5-jun)</td><td>Every day of the simulation, from 1 January</td></tr>
+        <tr><td><code>NumberOfImmigrants</code></td><td>Constant 100</td><td>AddFunction holding a Constant 100, so 100 per day</td></tr>
+        <tr><td>Phase infested</td><td><code>LifeCycle</code> / <code>Spore</code></td><td><code>LifeCycle</code> / <code>Spore</code></td></tr>
+        <tr><td><code>ChronoAgeOfImmigrants</code></td><td>0</td><td>0</td></tr>
+        <tr><td><code>PhysAgeOfImmigrants</code></td><td>0.2</td><td>0.2</td></tr>
+        <tr><td>Represents</td><td>A first spore shower arriving early in the season</td><td>A steady rain of spores blown in from other crops and regions</td></tr>
+      </tbody>
+    </table></div>
+    <p>The four infestation types are: <strong>OnStart</strong> (once, on the first day of the simulation), <strong>OnDate</strong> (on a day and month, every year), <strong>BetweenDates</strong> (every day between <code>InfestationDate</code> and <code>InfestationEndDate</code>) and <strong>Continuous</strong> (every day).</p>
+    <h3>Things to know</h3>
+    <ul>
+      <li><strong>Same-day processing.</strong> Infestation happens at <code>StartOfDay</code>, before the life cycle runs at <code>DoLifecycle</code>, so new spores face the day's mortality straight away and graduate to Infective if that day is wet.</li>
+      <li><strong>Spores before sowing die.</strong> The ongoing infestation starts on 1 January, but the crop is sown on 15 May. Until there is leaf, <code>NoHost</code> kills every spore on the day it arrives.</li>
+      <li><strong>The starting age has no effect here.</strong> Spore development is either 0 (dry day) or 1 (wet day with leaf), so a cohort that starts at physiological age 0.2 behaves the same as one that starts at 0.</li>
+      <li><strong>Outside spores dominate at present.</strong> With the current parameters and <code>normal.met</code>, the ongoing infestation adds about 17,600 spores during the crop season, while lesions release only about 1,900. The epidemic is mostly driven by spores from outside the field. Lowering or switching off the ongoing infestation is a good test of how much the field can sustain its own epidemic.</li>
+    </ul>
+  </section>
+
+  <section id="outputs">
+    <h2>Outputs</h2>
+    <p><code>RustReport</code> writes one row per day at <code>EndOfDay</code>. Its main columns are:</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Group</th><th>Columns</th></tr></thead>
+      <tbody>
+        <tr><td>Crop and weather</td><td><code>Wheat.Leaf.LAI</code>, Zadok stage, <code>Weather.Rain</code>, <code>Weather.MeanT</code>, <code>RH9am</code></td></tr>
+        <tr><td>Each phase</td><td><code>LifeCycle.&lt;Phase&gt;.TotalPopulation</code>, <code>CohortCount</code>, <code>Mortalities</code>, <code>Graduates</code> (Spore, Infective), <code>Progeny</code> (Lesion)</td></tr>
+        <tr><td>Disease</td><td><code>LifeCycle.Lesion.Severity</code></td></tr>
+      </tbody>
+    </table></div>
+    <p>Two graphs in the Field show the results: <code>PhasePopulations</code> plots the population of each phase over time, and <code>LAIAndSeverity</code> plots LAI with Severity.</p>
+  </section>
+
+  <section id="calibration">
+    <h2>Current behaviour and calibration</h2>
+    <div class="note">
+      <p><strong>With the default parameters the epidemic barely develops.</strong> With <code>normal.met</code>, all three phases fill and sporulation feeds back into Spore, but lesions peak at only about 10 per m² and Severity stays at about 0.</p>
+      <ul>
+        <li><strong>Moisture9am</strong> is the main lever. Every infection dies on any morning below 70 % RH, which is 212 of 366 days in <code>normal.met</code>, so few infections survive their 2.5–5 day latent period. In a test with this mortality lowered to 0.2, lesions reached about 765 per m² on <code>normal.met</code> and about 45,000 per m² in the constant 10–12 °C runs. <code>DimensionReductionPerIndividual</code> is capped so a day’s leaf loss is at most <code>MaxDailyLeafLossFraction</code> (0.5) of live LAI; without the cap, that much lesion expansion drives LAI negative and the wheat model crashes.</li>
+        <li><strong>ResistanceRating</strong>: a rating of 2 removes about 87 % of new infections.</li>
+      </ul>
+    </div>
+    <p>Other placeholders to calibrate: <code>dailyMortRate</code>, <code>SporulationRate</code>, <code>LesionLifespan</code>, <code>LesionArea</code>, <code>LesionExpansionRate</code> and the Infestation numbers.</p>
+    <h3>Known simplifications</h3>
+    <ul>
+      <li>Spores move to Infective all at once when rain passes a threshold. There is no leaf-wetness duration or dew.</li>
+      <li>There is no spatial or leaf-layer structure. Lesions are spread over the whole canopy.</li>
+      <li>Severity counts lesions alive today, not the total area they have destroyed. Leaf area already removed by <code>LesionExpansion</code> is no longer part of LAI.</li>
+      <li>No spores leave the field: all progeny go back into the local Spore phase.</li>
+    </ul>
+  </section>
+
+  <footer>Wheat rust LifeCycle prototype (Rust2026V1). APSIM Next Generation, <code>Models.LifeCycle</code> framework.</footer>
+</div>

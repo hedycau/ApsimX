@@ -1,0 +1,280 @@
+<title>小麦锈病生命周期阶段</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;700&display=swap">
+<style>
+/* Layout: single reading column (~70ch) with a sticky section index; phases set off as bands keyed to their colour in the cycle diagram */
+:root {
+  --bg: #f6f7f4;
+  --surface: #ffffff;
+  --fg: #1d2420;
+  --muted: #5b665f;
+  --line: #d9ded8;
+  --rust: #b4511f;
+  --spore: #b8860b;
+  --infective: #8a5a9e;
+  --lesion: #b4511f;
+  --leaf: #3f7d4e;
+  --code-bg: #eef1ec;
+  --warn-bg: #fbf1e7;
+  --font-display: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --font-body: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #141815; --surface: #1c211e; --fg: #e4e9e4; --muted: #9aa69e; --line: #2f3631;
+    --rust: #e3804f; --spore: #e0b84a; --infective: #c59ad6; --lesion: #e3804f; --leaf: #7cc08b;
+    --code-bg: #232924; --warn-bg: #2b221b; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #141815; --surface: #1c211e; --fg: #e4e9e4; --muted: #9aa69e; --line: #2f3631;
+  --rust: #e3804f; --spore: #e0b84a; --infective: #c59ad6; --lesion: #e3804f; --leaf: #7cc08b;
+  --code-bg: #232924; --warn-bg: #2b221b; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--fg);
+  font-family: var(--font-body); font-size: 16px; line-height: 1.75;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 0 64px;
+}
+.wrap { max-width: 860px; margin: 0 auto; }
+header.top { padding-block: 48px 24px; border-bottom: 1px solid var(--line); }
+.eyebrow { font-family: var(--font-mono); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--rust); }
+h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; line-height: 1.2; margin: 0; }
+h1 { font-size: clamp(30px, 5vw, 42px); font-weight: 700; margin-top: 8px; }
+h2 { font-size: 26px; font-weight: 600; }
+h3 { font-size: 18px; font-weight: 600; margin-top: 8px; }
+p { margin: 0; max-width: 68ch; }
+.lede { color: var(--muted); font-size: 17px; margin-top: 12px; }
+.meta { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 16px; font-size: 14px; color: var(--muted); }
+.meta code { font-size: 13px; }
+nav.toc {
+  position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5;
+  background: var(--bg); border-bottom: 1px solid var(--line);
+  display: flex; gap: 6px; overflow-x: auto; padding-block: 10px;
+}
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); }
+nav.toc a {
+  flex: none; font-size: 13px; text-decoration: none; color: var(--muted);
+  padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line);
+}
+nav.toc a:hover, nav.toc a:focus-visible { color: var(--fg); border-color: var(--muted); outline: none; }
+section { display: flex; flex-direction: column; gap: 14px; padding-block: 36px 8px; scroll-margin-top: 56px; }
+code, .mono { font-family: var(--font-mono); font-size: .88em; }
+:not(pre) > code { background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+pre {
+  margin: 0; background: var(--code-bg); border-radius: 6px; padding: 12px 14px;
+  overflow-x: auto; font-family: var(--font-mono); font-size: 13.5px; line-height: 1.55;
+}
+.tbl { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 14.5px; }
+th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-weight: 600; font-size: 12.5px; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+td.num, th.num { font-variant-numeric: tabular-nums; text-align: right; font-family: var(--font-mono); font-size: 13.5px; }
+ul, ol { margin: 0; padding-left: 22px; max-width: 68ch; }
+li + li { margin-top: 4px; }
+.diagram { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 12px; overflow-x: auto; }
+.diagram svg { display: block; width: 100%; min-width: 560px; height: auto; }
+.phase { border-left: 4px solid var(--c); padding-left: 18px; }
+.phase .tag { font-family: var(--font-mono); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--c); }
+.phase.spore { --c: var(--spore); }
+.phase.infective { --c: var(--infective); }
+.phase.lesion { --c: var(--lesion); }
+.kv { display: grid; grid-template-columns: 9.5em 1fr; gap: 6px 14px; font-size: 15px; }
+.kv > div:nth-child(odd) { font-weight: 600; }
+.kv > div { min-width: 0; }
+@media (max-width: 520px) { .kv { grid-template-columns: 1fr; } .kv > div:nth-child(even) { margin-bottom: 6px; } }
+.note { background: var(--warn-bg); border-radius: 6px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
+.note strong { color: var(--rust); }
+.muted { color: var(--muted); }
+footer { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <div class="eyebrow">APSIM Next Gen · LifeCycle 原型 · Rust2026V1</div>
+    <h1>小麦锈病的三个生命周期阶段</h1>
+    <p class="lede">本页用中文说明锈病原型中的三个阶段：孢子（Spore）、侵染期（Infective）和病斑（Lesion）。内容包括每个阶段由什么驱动、个体如何从一个阶段转入下一个阶段，以及病斑如何产生新孢子并减少小麦叶面积。</p>
+    <div class="meta">
+      <span>文件：<code>Prototypes/Lifecycle/WheatRust/Rust2026V1.apsimx</code></span>
+      <span>节点：<code>WeatherExperiment / Wheat_rust / Field / LifeCycle</code></span>
+      <span><a href="WheatRustPhases.html">English version</a></span>
+    </div>
+  </header>
+
+  <nav class="toc" aria-label="目录">
+    <a href="#cycle">循环</a>
+    <a href="#framework">阶段如何运行</a>
+    <a href="#spore">孢子</a>
+    <a href="#infective">侵染期</a>
+    <a href="#lesion">病斑</a>
+    <a href="#feedback">对小麦的影响</a>
+    <a href="#summary">小结</a>
+  </nav>
+
+  <section id="cycle">
+    <h2>病害循环</h2>
+    <p>种群数量的单位都是每平方米地面的个体数。所有参数都是原型的暂定值（有旧模型 wheatRust2 数值的沿用旧值），仍需校准。</p>
+    <div class="diagram" role="img" aria-label="孢子在雨天且有绿叶时转入侵染期；侵染期经过受温度控制的潜育期后转入病斑；病斑产生新孢子返回孢子阶段，并减少小麦叶面积；外来侵染不断向孢子阶段加入孢子。">
+      <svg viewBox="0 0 760 250" xmlns="http://www.w3.org/2000/svg" font-family="Noto Sans SC, PingFang SC, Microsoft YaHei, sans-serif">
+        <defs>
+          <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" style="fill: var(--muted)"></path>
+          </marker>
+        </defs>
+        <text x="95" y="24" text-anchor="middle" font-size="12" style="fill: var(--muted)">外来侵染</text>
+        <text x="95" y="39" text-anchor="middle" font-size="11" style="fill: var(--muted)">6月5日 + 每天100个</text>
+        <line x1="95" y1="46" x2="95" y2="78" stroke-width="1.5" style="stroke: var(--muted)" marker-end="url(#ah)"></line>
+        <rect x="20" y="82" width="150" height="62" rx="8" style="fill: var(--surface); stroke: var(--spore)" stroke-width="2"></rect>
+        <text x="95" y="111" text-anchor="middle" font-size="16" font-weight="700" style="fill: var(--fg)">孢子 Spore</text>
+        <text x="95" y="130" text-anchor="middle" font-size="11.5" style="fill: var(--muted)">落在冠层上</text>
+        <rect x="305" y="82" width="150" height="62" rx="8" style="fill: var(--surface); stroke: var(--infective)" stroke-width="2"></rect>
+        <text x="380" y="111" text-anchor="middle" font-size="16" font-weight="700" style="fill: var(--fg)">侵染期 Infective</text>
+        <text x="380" y="130" text-anchor="middle" font-size="11.5" style="fill: var(--muted)">潜伏侵染</text>
+        <rect x="590" y="82" width="150" height="62" rx="8" style="fill: var(--surface); stroke: var(--lesion)" stroke-width="2"></rect>
+        <text x="665" y="111" text-anchor="middle" font-size="16" font-weight="700" style="fill: var(--fg)">病斑 Lesion</text>
+        <text x="665" y="130" text-anchor="middle" font-size="11.5" style="fill: var(--muted)">产孢的孢子堆</text>
+        <line x1="172" y1="113" x2="301" y2="113" stroke-width="1.5" style="stroke: var(--muted)" marker-end="url(#ah)"></line>
+        <text x="236" y="102" text-anchor="middle" font-size="11.5" style="fill: var(--fg)">雨天 + 有绿叶</text>
+        <line x1="457" y1="113" x2="586" y2="113" stroke-width="1.5" style="stroke: var(--muted)" marker-end="url(#ah)"></line>
+        <text x="521" y="102" text-anchor="middle" font-size="11.5" style="fill: var(--fg)">潜育期（平均气温）</text>
+        <path d="M640,146 C640,215 120,215 95,150" fill="none" stroke-width="1.5" stroke-dasharray="5 4" style="stroke: var(--rust)" marker-end="url(#ah)"></path>
+        <text x="380" y="214" text-anchor="middle" font-size="12" style="fill: var(--rust)">产孢（新孢子返回孢子阶段）</text>
+        <line x1="700" y1="146" x2="700" y2="196" stroke-width="1.5" style="stroke: var(--leaf)" marker-end="url(#ah)"></line>
+        <text x="700" y="214" text-anchor="middle" font-size="12" style="fill: var(--leaf)">减少小麦 LAI</text>
+        <text x="665" y="66" text-anchor="middle" font-size="11" style="fill: var(--muted)">寿命结束时死亡</text>
+      </svg>
+    </div>
+  </section>
+
+  <section id="framework">
+    <h2>一个阶段是如何运行的</h2>
+    <p>每个阶段里的个体按<strong>同龄组（cohort）</strong>管理：同一天进入该阶段的个体组成一个组。每个组记录三样东西：</p>
+    <ul>
+      <li><strong>种群数量</strong>（<code>Population</code>）：组里还活着的个体数。</li>
+      <li><strong>实际日龄</strong>（<code>ChronologicalAge</code>）：在这个阶段已经待了多少天。</li>
+      <li><strong>生理年龄</strong>（<code>PhysiologicalAge</code>）：完成这个阶段的进度，从 0 到 1。</li>
+    </ul>
+    <p>每个阶段都有四个函数，每天对每个组计算一次：</p>
+    <div class="tbl"><table>
+      <thead><tr><th>函数</th><th>含义</th></tr></thead>
+      <tbody>
+        <tr><td><code>Development</code> 发育</td><td>当天生理年龄增加多少。生理年龄达到 1 时，整个组转入下一个阶段。</td></tr>
+        <tr><td><code>Mortality</code> 死亡</td><td>当天死亡的<strong>个数</strong>（不是比例），所以都写成“组内数量 × 死亡率”。</td></tr>
+        <tr><td><code>Reproduction</code> 繁殖</td><td>产生的后代数，送到指定的阶段（这里只有病斑会产孢）。</td></tr>
+        <tr><td><code>Migration</code> 迁移</td><td>迁出的个数。本模型中都为 0，孢子不会离开田块。</td></tr>
+      </tbody>
+    </table></div>
+    <p>几个死亡因子都看作互相独立的每日死亡概率，合并方式是 <code>1 − (1 − p₁)(1 − p₂)…</code>：任何一个因子都可以导致死亡。病斑是最后一个阶段，生理年龄达到 1 的病斑直接死亡。</p>
+  </section>
+
+  <section id="spore" class="phase spore">
+    <div class="tag">阶段 1</div>
+    <h2>孢子（Spore）</h2>
+    <p>落在小麦冠层上的夏孢子。来源有两个：外来侵染（6 月 5 日一次加入 100 个，之后每天再加入 100 个）和病斑产生的新孢子。</p>
+    <h3>发育：下雨且有绿叶时才能侵入</h3>
+    <pre>转入 = 叶面湿润 × 有叶开关
+叶面湿润 = 1（当天降雨 ≥ 1.6 mm），否则 0
+有叶开关 = 1（小麦 LAI &gt; 0.001），否则 0</pre>
+    <p>结果只有 0 或 1。雨天并且小麦有绿叶时，所有孢子组一次性转入侵染期；其他日子孢子只能等待，并不断死亡。这里用降雨代替叶面湿润，因为孢子萌发需要叶面有水膜。</p>
+    <h3>死亡：每天损失一半，极端温度和无寄主时更多</h3>
+    <div class="tbl"><table>
+      <thead><tr><th>因子</th><th>驱动变量</th><th>响应</th></tr></thead>
+      <tbody>
+        <tr><td>基础死亡率</td><td>常数</td><td>每天 0.5（孢子在叶面上存活时间短）</td></tr>
+        <tr><td>高温</td><td>最高气温</td><td>30 °C 以下为 0，35 °C 时升至 1</td></tr>
+        <tr><td>低温</td><td>最低气温</td><td>−2 °C 时为 1，−1 °C 时为 0.5，0 °C 以上为 0</td></tr>
+        <tr><td>生育期</td><td>Zadoks 生育期</td><td>89 以前为 0，90（成熟）以后为 0.5</td></tr>
+        <tr><td>无寄主</td><td>小麦 LAI</td><td>没有叶片时为 1（全部死亡）</td></tr>
+      </tbody>
+    </table></div>
+    <p>每天先计算死亡，再计算转入，所以只有雨天存活下来的孢子才会进入侵染期。孢子阶段本身不繁殖。</p>
+  </section>
+
+  <section id="infective" class="phase infective">
+    <div class="tag">阶段 2</div>
+    <h2>侵染期（Infective）</h2>
+    <p>已经萌发并侵入叶片、但还没有产孢的潜伏侵染。这段时间就是<strong>潜育期</strong>。</p>
+    <h3>发育：潜育期长短由平均气温决定</h3>
+    <div class="tbl"><table>
+      <thead><tr><th>平均气温 (°C)</th><th class="num">0</th><th class="num">5</th><th class="num">15</th><th class="num">25</th><th class="num">30</th></tr></thead>
+      <tbody><tr><td>每日发育速率</td><td class="num">0</td><td class="num">0</td><td class="num">0.2</td><td class="num">0.4</td><td class="num">0</td></tr></tbody>
+    </table></div>
+    <p>例如 15 °C 时每天完成 0.2，潜育期约 5 天；25 °C 时约 2.5 天。5 °C 以下和 30 °C 以上不发育。生理年龄达到 1 时，整个组转为病斑。</p>
+    <h3>死亡：抗性、湿度、生育期和寄主</h3>
+    <div class="tbl"><table>
+      <thead><tr><th>因子</th><th>驱动变量</th><th>响应</th></tr></thead>
+      <tbody>
+        <tr><td>无寄主</td><td>小麦 LAI</td><td>没有叶片时为 1</td></tr>
+        <tr><td>定殖（品种抗性）</td><td>抗性等级 <code>ResistanceRating</code></td><td>只在进入侵染期的<strong>第一天</strong>起作用；等级 2（默认）约 87% 的新侵染失败</td></tr>
+        <tr><td>早晨干燥</td><td>估算的上午 9 点相对湿度</td><td>低于 70% 时为 1（全部死亡），80% 以上为 0</td></tr>
+        <tr><td>生育期</td><td>Zadoks 生育期</td><td>90 以后为 1</td></tr>
+      </tbody>
+    </table></div>
+    <div class="tbl"><table>
+      <thead><tr><th>抗性等级</th><th class="num">0</th><th class="num">1</th><th class="num">2（默认）</th><th class="num">4</th><th class="num">12.1</th></tr></thead>
+      <tbody><tr><td>定殖死亡率</td><td class="num">0.99</td><td class="num">0.90</td><td class="num">0.87</td><td class="num">0.81</td><td class="num">0</td></tr></tbody>
+    </table></div>
+    <p class="muted">上午 9 点湿度由当天的水汽压和估算的 9 点气温计算，最高为 100%（Eccel, 2012）。侵染期本身不繁殖。</p>
+  </section>
+
+  <section id="lesion" class="phase lesion">
+    <div class="tag">阶段 3 · 最后阶段</div>
+    <h2>病斑（Lesion）</h2>
+    <p>叶片上正在产孢的孢子堆。它做三件事：产生新孢子、扩大占据的叶面积，并在寿命结束时死亡。</p>
+    <h3>发育：寿命 20 天</h3>
+    <p>每天发育 1/20 = 0.05，所以每个病斑最多存活 20 天，到期死亡。</p>
+    <h3>死亡</h3>
+    <p>没有绿叶时，或小麦到达 Zadoks 90（成熟）时，所有病斑死亡。</p>
+    <h3>繁殖（产孢）：形成多次侵染循环</h3>
+    <pre>新孢子数 = 病斑数 × 产孢速率 × 年龄因子 × 严重度限制</pre>
+    <div class="tbl"><table>
+      <thead><tr><th>项</th><th>数值或驱动变量</th><th>含义</th></tr></thead>
+      <tbody>
+        <tr><td>产孢速率</td><td>每个病斑每天 10 个孢子</td><td>成熟病斑的产孢量</td></tr>
+        <tr><td>年龄因子</td><td>病斑生理年龄</td><td>刚形成时为 0，约 2 天后（年龄 0.1）达到 1</td></tr>
+        <tr><td>严重度限制</td><td>病情严重度</td><td>1 − 严重度：叶片被病斑占满时产孢减少</td></tr>
+      </tbody>
+    </table></div>
+    <p>新孢子送回孢子阶段，于是病害可以一轮接一轮地扩展。这就是锈病的<strong>多循环</strong>特征。</p>
+    <h3>病情严重度</h3>
+    <pre>严重度 = min(1, 病斑数 × 单个病斑面积 0.02 cm² ÷ 绿叶面积)</pre>
+    <p>即当前绿叶面积中被活病斑覆盖的比例，用于产孢限制，也作为输出 <code>LifeCycle.Lesion.Severity</code>。</p>
+  </section>
+
+  <section id="feedback">
+    <h2>病斑如何影响小麦生长</h2>
+    <p>每天在小麦生长计算<strong>之前</strong>，模型先计算病斑造成的叶面积损失：</p>
+    <pre>当天损失的 LAI = Σ（每组病斑数 × 0.04 cm²/天 × 0.0001 m²/cm²）
+上限：当天损失不超过绿叶 LAI 的 50%</pre>
+    <ol>
+      <li>每一层叶片按<strong>相同比例</strong>减少绿叶面积，减少的面积转为<strong>枯叶面积</strong>。叶片的干物质和氮素不减少。</li>
+      <li>同一天，微气候模块用减少后的绿叶面积计算截获的辐射；枯叶面积仍然遮光。截获辐射减少，经辐射利用效率（RUE）换算后，光合产物减少；蒸腾需求也相应降低。</li>
+      <li>损失的叶面积不会恢复，之后新长的叶面积在减少后的基础上增加。</li>
+    </ol>
+    <p>也就是说，模型里锈病只通过“遮光”减产，没有模拟孢子堆消耗养分或叶片提前衰老。</p>
+  </section>
+
+  <section id="summary">
+    <h2>小结</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>阶段</th><th>转入下一阶段的条件</th><th>主要死亡原因</th><th>作用</th></tr></thead>
+      <tbody>
+        <tr><td>孢子</td><td>降雨 ≥ 1.6 mm 且有绿叶</td><td>每天 50%、极端温度、无寄主</td><td>等待侵入的机会</td></tr>
+        <tr><td>侵染期</td><td>潜育期结束（2.5–5 天，取决于气温）</td><td>品种抗性、早晨干燥（湿度 &lt; 70%）</td><td>潜伏，不产孢</td></tr>
+        <tr><td>病斑</td><td>20 天后死亡</td><td>无绿叶、作物成熟</td><td>产孢、减少叶面积</td></tr>
+      </tbody>
+    </table></div>
+    <div class="note">
+      <p><strong>当前参数下病害发展很弱。</strong>使用 <code>normal.met</code> 时病斑最多约每平方米 10 个，对叶面积几乎没有影响。主要原因是早晨湿度低于 70% 时所有侵染都会死亡（全年 366 天中有 212 天），以及抗性等级 2 使约 87% 的新侵染失败。这两个参数是校准时最重要的调节项。</p>
+    </div>
+  </section>
+
+  <footer>小麦锈病 LifeCycle 原型（Rust2026V1）。APSIM Next Generation，<code>Models.LifeCycle</code> 框架。</footer>
+</div>

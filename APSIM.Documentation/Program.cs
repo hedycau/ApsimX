@@ -7,6 +7,7 @@ using System.Diagnostics;
 using Models;
 using Models.PMF.Phen;
 using APSIM.Core;
+using System.Linq;
 
 namespace APSIM.Documentation
 {
@@ -17,12 +18,12 @@ namespace APSIM.Documentation
             try
             {
                 if (args.Length == 0)
-                    return GenerateAllDocuments();
+                    return GenerateAllModels();
                 else if (args.Length == 3)
                     return GenerateDocument(args[0], args[1], bool.Parse(args[2]));
                 else
                 {
-                    Console.Error.WriteLine("Invalid number of arguments. Either provide no arguments to generate all documents, or provide two arguments: <input file path> <output folder path>.");
+                    Console.Error.WriteLine("Invalid number of arguments. Either provide no arguments to generate all documents, or provide three arguments: <input file path> <output folder path> <optional - boolean to generate graphs or not>");
                     return 1;
                 }
             }
@@ -31,6 +32,33 @@ namespace APSIM.Documentation
                 Console.Error.WriteLine(err);
                 return 1;
             }
+        }
+
+        private static int GenerateAllModels()
+        {
+            Stopwatch stopwatch = Stopwatch.StartNew();
+
+            string folderPath = PathUtilities.GetAbsolutePath("%root%/Models/Resources/", null);
+            string apsimPath = PathUtilities.GetAbsolutePath("%root%", null);
+
+            string outputPath = apsimPath + "/_autodocs/";
+            
+
+            List<string> jsonFiles = Directory.GetFiles(folderPath, "*.json").ToList();
+            foreach (string file in jsonFiles)
+            {
+                Simulations sims = FileFormat.ReadFromFile<Simulations>(file).Model as Simulations;
+                string html = WebDocs.Generate(sims);
+                string outputFilename = file.Replace(apsimPath, outputPath).Replace(".json", ".html");
+
+                string directory = Path.GetDirectoryName(outputFilename);
+                if (!Directory.Exists(directory))
+                    Directory.CreateDirectory(directory);
+
+                File.WriteAllText(outputFilename, html);
+            }
+            Console.WriteLine($"Successfully generated files at {outputPath}. Elapsed time: {stopwatch.Elapsed.TotalSeconds} seconds.");
+            return 0;
         }
 
         private static int GenerateAllDocuments()
@@ -100,14 +128,27 @@ namespace APSIM.Documentation
         {
             try
             {
+                IModel model = null;
                 Stopwatch stopwatch = Stopwatch.StartNew();
                 if (generateGraphs)
                     DocumentationSettings.GenerateGraphs = true;
-                Simulations sims = FileFormat.ReadFromFile<Simulations>(path).Model as Simulations;
-                Node.Create(sims, fileName: path);
-                if (sims == null)
+
+                // Document a class file if a .cs file is provided, otherwise document a simulation file.
+                if (File.Exists(path) == false)
+                {
+                    Type modelType = ReflectionUtilities.GetTypeFromUnqualifiedName(path);
+                    if (modelType != null)
+                        model = Activator.CreateInstance(modelType, true) as IModel;
+                    if (model == null)
+                        throw new Exception("Could not find a model class with the name " + path);
+                }
+                else
+                {
+                    model = FileFormat.ReadFromFile<Simulations>(path).Model as Simulations;
+                }
+                if (model == null)
                     throw new Exception("The file " + path + " does not contain a Simulations model at the root.");
-                string html = WebDocs.Generate(sims);
+                string html = WebDocs.Generate(model);
                 if (html != null)
                 {
                     if (!Directory.Exists(outputPath))

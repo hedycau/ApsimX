@@ -23,15 +23,6 @@ namespace Models.CLEM.Groupings
         }
 
         /// <summary>
-        /// Constructor to apply defaults
-        /// </summary>
-        public Filter()
-        {
-            base.ModelSummaryStyle = HTMLSummaryStyle.Filter;
-        }
-
-
-        /// <summary>
         /// The filter rule
         /// </summary>
         public Func<IFilterable, bool> Rule { get; protected set; }
@@ -54,8 +45,8 @@ namespace Models.CLEM.Groupings
         /// Method to return available operators
         /// </summary>
         /// <returns></returns>
-        protected object[] GetOperators() => new object[]
-        {
+        protected static object[] GetOperators() =>
+        [
             ExpressionType.Equal,
             ExpressionType.NotEqual,
             ExpressionType.LessThan,
@@ -64,54 +55,40 @@ namespace Models.CLEM.Groupings
             ExpressionType.GreaterThanOrEqual,
             ExpressionType.IsTrue,
             ExpressionType.IsFalse
-        };
+        ];
 
         /// <summary>
         /// Convert the operator to a symbol
         /// </summary>
         /// <returns>Operator as symbol</returns>
-        protected string OperatorToSymbol()
+        public string OperatorToSymbol()
         {
-            switch (Operator)
+            return Operator switch
             {
-                case ExpressionType.Equal:
-                    return "=";
-                case ExpressionType.GreaterThan:
-                    return ">";
-                case ExpressionType.GreaterThanOrEqual:
-                    return ">=";
-                case ExpressionType.LessThan:
-                    return "<";
-                case ExpressionType.LessThanOrEqual:
-                    return "<=";
-                case ExpressionType.NotEqual:
-                    return "!=";
-                case ExpressionType.IsTrue:
-                    return "is";
-                case ExpressionType.IsFalse:
-                    return "not";
-                default:
-                    return Operator.ToString();
-            }
+                ExpressionType.Equal => "=",
+                ExpressionType.GreaterThan => ">",
+                ExpressionType.GreaterThanOrEqual => ">=",
+                ExpressionType.LessThan => "<",
+                ExpressionType.LessThanOrEqual => "<=",
+                ExpressionType.NotEqual => "!=",
+                ExpressionType.IsTrue => "is",
+                ExpressionType.IsFalse => "not",
+                _ => Operator.ToString(),
+            };
         }
 
         /// <summary>
         /// Is operator a true false test
         /// </summary>
         /// <returns>Operator as symbol</returns>
-        protected bool IsOperatorTrueFalseTest()
+        public bool IsOperatorTrueFalseTest()
         {
-            switch (Operator)
+            return Operator switch
             {
-                case ExpressionType.Equal:
-                case ExpressionType.NotEqual:
-                    return (Value?.ToString().ToLower() == "true" | Value?.ToString().ToLower() == "false");
-                case ExpressionType.IsTrue:
-                case ExpressionType.IsFalse:
-                    return true;
-                default:
-                    return false;
-            }
+                ExpressionType.Equal or ExpressionType.NotEqual => (Value?.ToString().ToLower() == "true" | Value?.ToString().ToLower() == "false"),
+                ExpressionType.IsTrue or ExpressionType.IsFalse => true,
+                _ => false,
+            };
         }
 
         /// <summary>

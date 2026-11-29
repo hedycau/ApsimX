@@ -1,4 +1,5 @@
-﻿using Models.CLEM.Interfaces;
+﻿using Models.CLEM.Extras;
+using Models.CLEM.Interfaces;
 using Models.CLEM.Resources;
 using Models.Core;
 using Models.Core.Attributes;
@@ -18,6 +19,7 @@ namespace Models.CLEM.Groupings
     [Description("Defines a sort order using the Attribute details of the individual")]
     [Version(1, 0, 0, "")]
     [HelpUri(@"Content/Features/Filters/SortByAttribute.htm")]
+    [MinimumTimeStepPermitted(TimeStepTypes.Daily)]
     public class SortByAttribute : CLEMModel, ISort
     {
         /// <summary>
@@ -48,91 +50,30 @@ namespace Models.CLEM.Groupings
         /// <inheritdoc/>
         public object OrderRule<T>(T t)
         {
-            if (t is IAttributable)
+            if (t is IAttributable attributable)
             {
                 if (FilterStyle == AttributeFilterStyle.Exists)
                 {
-                    bool exists = ((IAttributable)t).Attributes.Exists(AttributeTag);
+                    bool exists = attributable.Attributes.Exists(AttributeTag);
                     return Convert.ToInt32(exists);
                 }
                 else
                 {
-                    IndividualAttributeList indAttList = ((IAttributable)t).Attributes;
-                    bool exists = (indAttList.AttributesPresent) ? indAttList.Exists(AttributeTag) : false;
+                    IndividualAttributeList indAttList = attributable.Attributes;
+                    bool exists = indAttList.AttributesPresent && indAttList.Exists(AttributeTag);
                     if (exists)
+                    {
                         return indAttList.GetValue(AttributeTag).StoredValue;
+                    }
                     else
-                        switch (indAttList.GetValue(AttributeTag))
+                        return indAttList.GetValue(AttributeTag) switch
                         {
-                            case IndividualAttribute _:
-                                return float.Parse(MissingAttributeValue, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture);
-                            default:
-                                return null;
-                        }
+                            IndividualAttribute _ => float.Parse(MissingAttributeValue, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture),
+                            _ => null,
+                        };
                 }
             }
             return 0;
         }
-
-        /// <summary>
-        /// Convert sort to string
-        /// </summary>
-        /// <returns></returns>
-        public override string ToString()
-        {
-            return SortString(false);
-        }
-
-        /// <summary>
-        /// Convert sort to html string
-        /// </summary>
-        /// <returns></returns>
-        public string ToHTMLString()
-        {
-            return SortString(true);
-        }
-
-        private string SortString(bool htmltags)
-        {
-            string cssSet = "";
-            string cssClose = "";
-            if (htmltags)
-            {
-                cssSet = "<span class = \"filterset\">";
-                cssClose = "</span>";
-            }
-
-            using (StringWriter sortWriter = new StringWriter())
-            {
-                sortWriter.Write($"Sort: Atrribute-");
-                sortWriter.Write($" {CLEMModel.DisplaySummaryValueSnippet(AttributeTag, "Not set", HTMLSummaryStyle.Filter, htmlTags: htmltags)}");
-                sortWriter.Write($" {cssSet}{FilterStyle.ToString().ToLower()}{cssClose}");
-                sortWriter.Write($" {cssSet}{SortDirection.ToString().ToLower()}{cssClose}");
-                return sortWriter.ToString();
-            }
-        }
-
-        #region descriptive summary
-
-        /// <inheritdoc/>
-        public override string ModelSummary()
-        {
-            return $"<div class=\"filter\" style=\"opacity: {((Enabled) ? "1" : "0.4")}\">{ToHTMLString()}</div>";
-        }
-
-        /// <inheritdoc/>
-        public override string ModelSummaryClosingTags()
-        {
-            // allows for collapsed box and simple entry
-            return "";
-        }
-
-        /// <inheritdoc/>
-        public override string ModelSummaryOpeningTags()
-        {
-            // allows for collapsed box and simple entry
-            return "";
-        }
-        #endregion
     }
 }

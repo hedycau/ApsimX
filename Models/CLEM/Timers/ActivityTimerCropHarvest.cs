@@ -1,4 +1,5 @@
-﻿using Models.CLEM.Activities;
+﻿using Models.CLEM.Extras;
+using Models.CLEM.Activities;
 using Models.CLEM.Interfaces;
 using Models.CLEM.Resources;
 using Models.Core;
@@ -52,15 +53,6 @@ namespace Models.CLEM.Timers
         ///<inheritdoc/>
         public string StatusMessage { get; set; }
 
-        /// <summary>
-        /// Constructor
-        /// </summary>
-        public ActivityTimerCropHarvest()
-        {
-            ModelSummaryStyle = HTMLSummaryStyle.Filter;
-            this.SetDefaults();
-        }
-
         /// <summary>An event handler to allow us to initialise ourselves.</summary>
         /// <param name="sender">The sender.</param>
         /// <param name="e">The <see cref="EventArgs"/> instance containing the event data.</param>
@@ -79,32 +71,32 @@ namespace Models.CLEM.Timers
             get
             {
                 int? seqStart = null;
-                (int? previous, int? first, int? current, int? last) harvestOffsets = ManageProductActivity.HarvestOffset;
+                (int? previous, int? first, int? current, int? last) = ManageProductActivity.HarvestOffset;
 
                 // if next harvest (offset.first) is between bounds
-                if (harvestOffsets.first >= OffsetMonthHarvestStart && harvestOffsets.first <= OffsetMonthHarvestStop)
+                if (first >= OffsetMonthHarvestStart && first <= OffsetMonthHarvestStop)
                 {
-                    seqStart = harvestOffsets.first - OffsetMonthHarvestStart;
+                    seqStart = first - OffsetMonthHarvestStart;
                 }
                 // within period after harvest
-                if (harvestOffsets.last > 0 && harvestOffsets.last >= OffsetMonthHarvestStart && harvestOffsets.last <= OffsetMonthHarvestStop)
+                if (last > 0 && last >= OffsetMonthHarvestStart && last <= OffsetMonthHarvestStop)
                 {
-                    seqStart = harvestOffsets.first - OffsetMonthHarvestStart;
+                    seqStart = first - OffsetMonthHarvestStart;
                 }
                 // if within the period up to next harvest
-                if (harvestOffsets.current < 0 && harvestOffsets.current >= OffsetMonthHarvestStart && harvestOffsets.current <= OffsetMonthHarvestStop)
+                if (current < 0 && current >= OffsetMonthHarvestStart && current <= OffsetMonthHarvestStop)
                 {
-                    seqStart = harvestOffsets.first - OffsetMonthHarvestStart;
+                    seqStart = first - OffsetMonthHarvestStart;
                 }
                 // at time of current harvest
-                if (harvestOffsets.current >= OffsetMonthHarvestStart && harvestOffsets.current <= OffsetMonthHarvestStop)
+                if (current >= OffsetMonthHarvestStart && current <= OffsetMonthHarvestStop)
                 {
-                    seqStart = harvestOffsets.current - OffsetMonthHarvestStart;
+                    seqStart = current - OffsetMonthHarvestStart;
                 }
                 // if withing the period after the previous
-                if (harvestOffsets.previous >= OffsetMonthHarvestStart && harvestOffsets.previous <= OffsetMonthHarvestStop)
+                if (previous >= OffsetMonthHarvestStart && previous <= OffsetMonthHarvestStop)
                 {
-                    seqStart = harvestOffsets.first - OffsetMonthHarvestStart;
+                    seqStart = first - OffsetMonthHarvestStart;
                 }
 
                 if (seqStart != null)
@@ -128,16 +120,10 @@ namespace Models.CLEM.Timers
 
         #region validation
 
-        /// <summary>
-        /// Validate model
-        /// </summary>
-        /// <param name="validationContext"></param>
-        /// <returns></returns>
+        /// <inheritdoc/>
         public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
         {
-            var results = new List<ValidationResult>();
             // check that this activity has a parent of type CropActivityManageProduct
-
             Model current = this;
             while (current.GetType() != typeof(ZoneCLEM))
             {
@@ -150,76 +136,7 @@ namespace Models.CLEM.Timers
 
             if (ManageProductActivity == null)
             {
-                string[] memberNames = new string[] { "CropActivityManageProduct parent" };
-                results.Add(new ValidationResult("This crop timer be below a parent of the type Crop Activity Manage Product", memberNames));
-            }
-
-            return results;
-        }
-        #endregion
-
-        #region descriptive summary
-
-        /// <inheritdoc/>
-        public override string ModelSummary()
-        {
-            using (StringWriter htmlWriter = new StringWriter())
-            {
-                htmlWriter.Write("\r\n<div class=\"filter\">");
-                if (OffsetMonthHarvestStart + OffsetMonthHarvestStop == 0)
-                {
-                    htmlWriter.Write("At harvest</div>");
-                }
-                else if (OffsetMonthHarvestStop == 0 && OffsetMonthHarvestStart < 0)
-                {
-                    htmlWriter.Write($"All {CLEMModel.DisplaySummaryValueSnippet(Math.Abs(OffsetMonthHarvestStart))}");
-                    htmlWriter.Write(" month" + (Math.Abs(OffsetMonthHarvestStart) == 1 ? "" : "s") + " before harvest (\"first\" if using HarvestType)</div>");
-                }
-                else if (OffsetMonthHarvestStop > 0 && OffsetMonthHarvestStart == 0)
-                {
-                    htmlWriter.Write($"All {CLEMModel.DisplaySummaryValueSnippet(Math.Abs(OffsetMonthHarvestStop))}");
-                    htmlWriter.Write(" month" + (Math.Abs(OffsetMonthHarvestStop) == 1 ? "" : "s") + " after harvest (\"last\" if using HarvestType)</div>");
-                }
-                else if (OffsetMonthHarvestStop == OffsetMonthHarvestStart)
-                {
-                    htmlWriter.Write($"Perform {CLEMModel.DisplaySummaryValueSnippet(Math.Abs(OffsetMonthHarvestStop))}");
-                    htmlWriter.Write(" month" + (Math.Abs(OffsetMonthHarvestStart) == 1 ? "" : "s") + " " + ((OffsetMonthHarvestStop < 0) ? "before \"first\" (if using HarvestType)" : "after \"last\" (if using HarvestType)") + " harvest</div>");
-                }
-                else
-                {
-                    htmlWriter.Write($"Start {CLEMModel.DisplaySummaryValueSnippet(Math.Abs(OffsetMonthHarvestStart))}");
-                    htmlWriter.Write(" month" + (Math.Abs(OffsetMonthHarvestStart) == 1 ? "" : "s") + " ");
-                    htmlWriter.Write((OffsetMonthHarvestStart > 0) ? "after \"last\" (if using HarvestType) " : "before \"first\" (if using HarvestType) ");
-                    htmlWriter.Write($" harvest and stop {CLEMModel.DisplaySummaryValueSnippet(Math.Abs(OffsetMonthHarvestStop))}");
-                    htmlWriter.Write(" month" + (Math.Abs(OffsetMonthHarvestStop) == 1 ? "" : "s") + " ");
-                    htmlWriter.Write((OffsetMonthHarvestStop > 0) ? "after \"last\" (if using HarvestType)" : "before \"first\" (if using HarvestType)</div>");
-                }
-                if (!this.Enabled & !FormatForParentControl)
-                    htmlWriter.Write(" - DISABLED!");
-
-                return htmlWriter.ToString();
-            }
-        }
-
-        /// <inheritdoc/>
-        public override string ModelSummaryClosingTags()
-        {
-            return "</div>";
-        }
-
-        /// <inheritdoc/>
-        public override string ModelSummaryOpeningTags()
-        {
-            using (StringWriter htmlWriter = new StringWriter())
-            {
-                htmlWriter.Write("<div class=\"filtername\">");
-                if (!this.Name.Contains(this.GetType().Name.Split('.').Last()))
-                {
-                    htmlWriter.Write(this.Name);
-                }
-                htmlWriter.Write($"</div>");
-                htmlWriter.Write("\r\n<div class=\"filterborder clearfix\" style=\"opacity: " + SummaryOpacity(FormatForParentControl).ToString() + "\">");
-                return htmlWriter.ToString();
+                yield return new ValidationResult("This crop timer be below a parent of the type Crop Activity Manage Product", ["CropActivityManageProduct parent"]);
             }
         }
         #endregion

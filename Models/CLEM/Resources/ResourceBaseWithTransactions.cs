@@ -1,4 +1,5 @@
-﻿using Models.CLEM.Interfaces;
+﻿using Models.CLEM.Reporting;
+using Models.CLEM.Interfaces;
 using Models.Core;
 using Models.Core.Attributes;
 using Newtonsoft.Json;
@@ -28,7 +29,7 @@ namespace Models.CLEM.Resources
         public string FullName => $"{CLEMParentName}.{Name}";
 
         /// <summary>
-        /// Resource transaction occured Event handler
+        /// Resource transaction occurred Event handler
         /// </summary>
         public event EventHandler TransactionOccurred;
 

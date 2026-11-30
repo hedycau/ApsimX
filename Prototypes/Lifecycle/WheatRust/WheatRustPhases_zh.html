@@ -114,7 +114,11 @@ footer { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--line);
     <a href="#spore">孢子</a>
     <a href="#infective">侵染期</a>
     <a href="#lesion">病斑</a>
-    <a href="#feedback">对小麦的影响</a>
+    <a href="#progeny">后代去向</a>
+    <a href="#expansion">病斑扩展</a>
+    <a href="#severity">严重度</a>
+    <a href="#humidity">9 点湿度</a>
+    <a href="#infestation">外来侵染</a>
     <a href="#summary">小结</a>
   </nav>
 
@@ -177,7 +181,7 @@ footer { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--line);
   <section id="spore" class="phase spore">
     <div class="tag">阶段 1</div>
     <h2>孢子（Spore）</h2>
-    <p>落在小麦冠层上的夏孢子。来源有两个：外来侵染（6 月 5 日一次加入 100 个，之后每天再加入 100 个）和病斑产生的新孢子。</p>
+    <p>落在小麦冠层上的夏孢子。来源有两个：外来侵染（6 月 5 日一次加入 100 个，之后每天再加入 100 个）和病斑产生的新孢子（见 <a href="#infestation">外来侵染</a> 和 <a href="#progeny">后代去向</a>）。</p>
     <h3>发育：下雨且有绿叶时才能侵入</h3>
     <pre>转入 = 叶面湿润 × 有叶开关
 叶面湿润 = 1（当天降雨 ≥ 1.6 mm），否则 0
@@ -221,7 +225,7 @@ footer { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--line);
       <thead><tr><th>抗性等级</th><th class="num">0</th><th class="num">1</th><th class="num">2（默认）</th><th class="num">4</th><th class="num">12.1</th></tr></thead>
       <tbody><tr><td>定殖死亡率</td><td class="num">0.99</td><td class="num">0.90</td><td class="num">0.87</td><td class="num">0.81</td><td class="num">0</td></tr></tbody>
     </table></div>
-    <p class="muted">上午 9 点湿度由当天的水汽压和估算的 9 点气温计算，最高为 100%（Eccel, 2012）。侵染期本身不繁殖。</p>
+    <p class="muted">上午 9 点湿度由当天的水汽压和估算的 9 点气温计算，最高为 100%（Eccel, 2012），详见 <a href="#humidity">9 点湿度</a>。侵染期本身不繁殖。</p>
   </section>
 
   <section id="lesion" class="phase lesion">
@@ -242,23 +246,144 @@ footer { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--line);
         <tr><td>严重度限制</td><td>病情严重度</td><td>1 − 严重度：叶片被病斑占满时产孢减少</td></tr>
       </tbody>
     </table></div>
-    <p>新孢子送回孢子阶段，于是病害可以一轮接一轮地扩展。这就是锈病的<strong>多循环</strong>特征。</p>
+    <p>新孢子通过 <a href="#progeny">ProgenyDestinationPhase</a> 送回孢子阶段，于是病害可以一轮接一轮地扩展。这就是锈病的<strong>多循环</strong>特征。叶面积损失见 <a href="#expansion">LesionExpansion</a>，严重度见 <a href="#severity">Severity</a>。</p>
     <h3>病情严重度</h3>
     <pre>严重度 = min(1, 病斑数 × 单个病斑面积 0.02 cm² ÷ 绿叶面积)</pre>
     <p>即当前绿叶面积中被活病斑覆盖的比例，用于产孢限制，也作为输出 <code>LifeCycle.Lesion.Severity</code>。</p>
   </section>
 
-  <section id="feedback">
-    <h2>病斑如何影响小麦生长</h2>
-    <p>每天在小麦生长计算<strong>之前</strong>，模型先计算病斑造成的叶面积损失：</p>
-    <pre>当天损失的 LAI = Σ（每组病斑数 × 0.04 cm²/天 × 0.0001 m²/cm²）
-上限：当天损失不超过绿叶 LAI 的 50%</pre>
+  <section id="progeny" class="phase lesion">
+    <div class="tag">病斑 · 子组件</div>
+    <h2>ProgenyDestinationPhase（后代去向）</h2>
+    <p>这个小组件把病害循环“接上”：它告诉病斑阶段，<code>Reproduction</code> 产生的孢子要放到哪里。如果没有它，模拟会报错停止（提示 reproduction 有值但没有指定 ProgenyDestinationPhase）。</p>
+    <div class="tbl"><table>
+      <thead><tr><th>设置</th><th>本模型中的值</th><th>含义</th></tr></thead>
+      <tbody>
+        <tr><td><code>NameOfLifeCycleForProgeny</code></td><td><code>LifeCycle</code></td><td>接收孢子的生命周期，必须在同一个 Zone（<code>Field</code>）里</td></tr>
+        <tr><td><code>NameOfPhaseForProgeny</code></td><td><code>Spore</code></td><td>接收孢子的阶段</td></tr>
+        <tr><td><code>ProportionOfProgeny</code>（可选子函数）</td><td>没有设置，所以为 1.0</td><td>送到这个去向的孢子比例</td></tr>
+      </tbody>
+    </table></div>
+    <h3>每天如何运行</h3>
+    <pre>后代总数 = Σ 各病斑组的 Reproduction
+到达数   = 后代总数 × ProportionOfProgeny        （这里就是后代总数）
+→ 在孢子阶段新建一个组：数量 = 到达数，实际日龄 = 0，生理年龄 = 0</pre>
+    <ul>
+      <li><strong>时间。</strong>当天孢子阶段已经在病斑阶段之前计算过了，所以这些新孢子要到<strong>第二天</strong>才开始计算：第二天先承受 50% 的孢子日死亡率，如果第二天下雨再转入侵染期。</li>
+      <li><strong>多个去向。</strong>一个阶段可以有多个 <code>ProgenyDestinationPhase</code>，各自设定比例，比例之和必须等于 1，否则报错。例如 0.8 留在本田块的孢子阶段，0.2 送到另一块田的锈病生命周期，用来表示被风吹走的孢子。</li>
+      <li><strong>输出：</strong><code>[LifeCycle].Lesion.Progeny</code>（当天释放的孢子数），图中的 <code>Sporulation</code> 曲线。</li>
+    </ul>
+  </section>
+
+  <section id="expansion" class="phase lesion">
+    <div class="tag">病斑 · 子组件</div>
+    <h2>LesionExpansion（病斑扩展，减少叶面积）</h2>
+    <p>类型是 <code>PlantOrganFunctionalDimensionReduction</code>：用于“减少器官的有效面积、但不吃掉生物量”的病害。这里表示锈病孢子堆覆盖叶片、使叶片无法截获光。寄主器官 <code>HostOrganName</code> 为 <code>Wheat.Leaf</code>。</p>
+    <h3>什么时候运行</h3>
+    <p>每天的 <code>DoPestDiseaseDamage</code> 事件。这在小麦截光和生长之前，也在当天生命周期计算之前，所以用的是<strong>前一天结束时</strong>还活着的病斑。</p>
+    <h3>计算什么</h3>
+    <p>组件找到它所在的阶段（父阶段，即病斑），逐个病斑组累加损失的叶面积：</p>
+    <pre>ΔLAI = Σ 各病斑组（病斑数 × DimensionReductionPerIndividual）
+小麦 LAI = LAI − ΔLAI</pre>
+    <p><code>DimensionReductionPerIndividual</code> 是一个病斑当天去掉的叶面积（m² 叶 / m² 地面），取下面两者中较小的一个：</p>
+    <div class="tbl"><table>
+      <thead><tr><th>部分</th><th>计算</th><th>含义</th></tr></thead>
+      <tbody>
+        <tr><td><code>PotentialReductionPerLesion</code></td><td><code>LesionExpansionRate</code> 0.04 cm²/天 × <code>CmToM2</code> 0.0001 × <code>LAISwitch</code></td><td>一个病斑当天可覆盖的叶面积；没有叶片时 <code>LAISwitch</code> 使损失为 0</td></tr>
+        <tr><td><code>MaxReductionPerLesion</code></td><td><code>LAI</code> × <code>MaxDailyLeafLossFraction</code> 0.5 ÷ max(病斑总数, 1)</td><td>上限：所有病斑一天最多去掉当天绿叶 LAI 的一半</td></tr>
+      </tbody>
+    </table></div>
+    <p>例子：每平方米 1,000 个病斑，每天去掉 1,000 × 0.04 × 0.0001 = 0.004 m² 叶面积 / m² 地面。上限只有在病斑极多时才起作用；没有上限时，叶片模型会得到负的 LAI，小麦模拟会崩溃。</p>
+    <h3>小麦如何响应</h3>
     <ol>
-      <li>每一层叶片按<strong>相同比例</strong>减少绿叶面积，减少的面积转为<strong>枯叶面积</strong>。叶片的干物质和氮素不减少。</li>
-      <li>同一天，微气候模块用减少后的绿叶面积计算截获的辐射；枯叶面积仍然遮光。截获辐射减少，经辐射利用效率（RUE）换算后，光合产物减少；蒸腾需求也相应降低。</li>
+      <li>PMF <code>Leaf</code> 让每一层叶片按<strong>相同比例</strong>减少绿叶面积，减少的部分转为<strong>枯叶面积</strong>（<code>LAIDead</code>）。</li>
+      <li>叶片的干物质和氮素不减少：叶子重量不变，只是绿色面积变小。</li>
+      <li>同一天，微气候模块用减少后的绿叶面积计算截获的辐射（枯叶面积仍然遮光）。截获辐射减少，经辐射利用效率（RUE）换算后生长减少，蒸腾需求也降低。</li>
       <li>损失的叶面积不会恢复，之后新长的叶面积在减少后的基础上增加。</li>
     </ol>
-    <p>也就是说，模型里锈病只通过“遮光”减产，没有模拟孢子堆消耗养分或叶片提前衰老。</p>
+    <p class="muted">也就是说，模型里锈病只通过“遮光”减产，没有模拟孢子堆消耗糖分和氮素，也没有模拟叶片提前衰老。</p>
+  </section>
+
+  <section id="severity" class="phase lesion">
+    <div class="tag">病斑 · 子组件</div>
+    <h2>Severity（病情严重度）</h2>
+    <p>当天绿叶面积中被活病斑覆盖的比例（0–1）。它是放在病斑阶段下的一个普通函数，生命周期框架本身不使用它；只有在有人读取 <code>[Severity]</code> 时才计算：繁殖中的 <code>SeverityLimit</code>、报告和图。</p>
+    <pre>病斑面积指数 = 病斑总数 × LesionArea × CmToM2        （m² 病斑 / m² 地面）
+可用叶面积   = max(小麦 LAI, 0.001)
+严重度       = min(1, 病斑面积指数 / 可用叶面积)</pre>
+    <div class="tbl"><table>
+      <thead><tr><th>部分</th><th>数值</th><th>含义</th></tr></thead>
+      <tbody>
+        <tr><td><code>Lesion.TotalPopulation</code></td><td>个 / m² 地面</td><td>所有组中还活着的病斑数</td></tr>
+        <tr><td><code>LesionArea</code></td><td>每个病斑 0.02 cm²</td><td>单个孢子堆的面积（旧模型的 <code>LESA</code>）</td></tr>
+        <tr><td><code>CmToM2</code></td><td>0.0001</td><td>cm² 换算为 m²</td></tr>
+        <tr><td><code>LAIAvailable</code></td><td>至少 0.001</td><td>绿叶面积；下限避免除以 0</td></tr>
+        <tr><td>常数 1</td><td>1</td><td>严重度不超过 100%</td></tr>
+      </tbody>
+    </table></div>
+    <p>例子：LAI 为 3 时，每平方米 765 个病斑的严重度 = 765 × 0.02 × 0.0001 / 3 = 0.0005，即 0.05% 的叶片。</p>
+    <h3>注意</h3>
+    <ul>
+      <li><strong>没有记忆。</strong>每天根据当天活着的病斑和当天的 LAI 重新计算，已经被 <code>LesionExpansion</code> 去掉的叶面积不计入。</li>
+      <li><strong>两个病斑面积。</strong>严重度用固定的每个病斑 0.02 cm²，而 <code>LesionExpansion</code> 每个病斑每天去掉 0.04 cm²。两者没有联系，校准时要一起检查。</li>
+      <li><strong>季末跳升。</strong>作物衰老时 LAI 降到接近 0.001，而病斑还在，所以最后几天严重度可能突然升高。这是除以很小的 LAI 造成的假象。</li>
+    </ul>
+  </section>
+
+  <section id="humidity" class="phase infective">
+    <div class="tag">侵染期死亡的驱动变量</div>
+    <h2>Humidity9am（上午 9 点相对湿度）</h2>
+    <p>根据每天的气象数据估算的上午 9 点相对湿度（%）。它位于 <code>Field</code> 中，被侵染期的 <code>Moisture9am</code> 死亡函数使用，输出为 <code>RH9am</code>。气象文件只有水汽压，没有湿度，所以需要计算（Eccel, 2012）。</p>
+    <h3>计算步骤</h3>
+    <pre>Temp9am = MinT + t_fract × (MaxT − MinT)                    t_fract = 0.77345
+es      = 6.1078 × exp(17.269 × Temp9am / (237.3 + Temp9am)) × 0.1   饱和水汽压，kPa
+RH      = 100 × (VP × 0.1) / es                              VP 来自气象文件（hPa），× 0.1 → kPa
+Humidity9am = min(RH, 100)</pre>
+    <ol>
+      <li><strong>9 点气温</strong>：放在当天最低和最高气温之间。</li>
+      <li><strong>饱和水汽压</strong>（空气在这个温度下最多能容纳的水汽）：用 Tetens/Magnus 公式计算。</li>
+      <li><strong>相对湿度</strong>：实际水汽压除以饱和水汽压，最高 100%。</li>
+    </ol>
+    <p>例子：最低气温 10 °C、最高气温 20 °C、水汽压 12 hPa，得到 9 点气温 17.7 °C，es 2.03 kPa，RH 59%。低于 70%，所以当天侵染期中的所有侵染都会因 <code>Moisture9am</code> 死亡。这条规则每天对所有侵染组都起作用，不只是新的。</p>
+    <h3>湿度如何决定侵染死亡</h3>
+    <div class="tbl"><table>
+      <thead><tr><th>RH9am (%)</th><th class="num">0–69.9</th><th class="num">70</th><th class="num">75</th><th class="num">80–100</th></tr></thead>
+      <tbody><tr><td><code>Moisture9am</code> 死亡率</td><td class="num">1</td><td class="num">1</td><td class="num">0.5</td><td class="num">0</td></tr></tbody>
+    </table></div>
+    <p>因为湿度取决于温度，凉爽天气的 RH9am 高。在恒温气象文件中 MinT = MaxT，9 点气温就是这个温度。</p>
+    <div class="note">
+      <p><strong>一处已修正，一处待核实。</strong></p>
+      <ul>
+        <li><strong>237.3（已修正）。</strong>es 公式原来写成 273.3，是笔误；现在改为 237.3，与旁边的备注、标准 Tetens/Magnus 公式（WMO, 1979）以及 APSIM 中其他饱和水汽压计算一致。笔误使 es 偏低、RH 偏高：上面的例子原来算出 68.6%，正确为 59%。修正后，<code>normal.met</code> 中 RH9am 低于 70% 的天数为全年 365 天中的 316 天（有作物的 176 天中 140 天），原来约 212 天。旧的 <code>rust.apsimx</code> 和 <code>RustV3.apsimx</code> 仍是 273.3。</li>
+        <li><strong><code>t_fract</code> = 0.77。</strong>这使 9 点气温位于最低到最高气温之间约四分之三处，对上午 9 点来说偏暖，会使 RH 偏低。需要对照 Eccel (2012) 原文核实。</li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="infestation" class="phase spore">
+    <div class="tag">孢子来源</div>
+    <h2>Initial / Ongoing Infestation Spore（初始和持续外来侵染）</h2>
+    <p>锈病生命周期一开始是空的。孢子通过 <code>Field</code> 中的两个 <code>Infestation</code> 组件从田外进入。每天 <code>StartOfDay</code> 时，每个组件检查今天是否为侵染日；如果是，就在孢子阶段新建一个组，数量为 <code>NumberOfImmigrants</code>。</p>
+    <div class="tbl"><table>
+      <thead><tr><th>设置</th><th>Initial Infestation Spore</th><th>Ongoing Infestation Spore</th></tr></thead>
+      <tbody>
+        <tr><td><code>TypeOfInfestation</code></td><td>OnDate（1）</td><td>Continuous（3）</td></tr>
+        <tr><td>时间</td><td>每年 6 月 5 日（<code>InfestationDate</code> = 5-jun）</td><td>模拟期内每天，从 1 月 1 日开始</td></tr>
+        <tr><td><code>NumberOfImmigrants</code></td><td>常数 100</td><td>AddFunction 内含常数 100，即每天 100 个</td></tr>
+        <tr><td>侵染的阶段</td><td><code>LifeCycle</code> / <code>Spore</code></td><td><code>LifeCycle</code> / <code>Spore</code></td></tr>
+        <tr><td><code>ChronoAgeOfImmigrants</code></td><td>0</td><td>0</td></tr>
+        <tr><td><code>PhysAgeOfImmigrants</code></td><td>0.2</td><td>0.2</td></tr>
+        <tr><td>代表</td><td>季初到达的第一批孢子</td><td>从其他作物和地区不断吹来的孢子</td></tr>
+      </tbody>
+    </table></div>
+    <p>侵染类型共四种：<strong>OnStart</strong>（模拟第一天一次）、<strong>OnDate</strong>（每年某月某日）、<strong>BetweenDates</strong>（<code>InfestationDate</code> 到 <code>InfestationEndDate</code> 之间每天）和 <strong>Continuous</strong>（每天）。</p>
+    <h3>注意</h3>
+    <ul>
+      <li><strong>当天就计算。</strong>侵染发生在 <code>StartOfDay</code>，早于 <code>DoLifecycle</code> 的生命周期计算，所以新孢子当天就承受死亡，如果当天下雨也会当天转入侵染期。</li>
+      <li><strong>播种前的孢子全部死亡。</strong>持续侵染从 1 月 1 日开始，但小麦 5 月 15 日才播种。没有叶片时，<code>NoHost</code> 使孢子在到达当天全部死亡。</li>
+      <li><strong>起始生理年龄在这里不起作用。</strong>孢子的发育只有 0（干燥天）或 1（下雨且有叶），所以从 0.2 开始和从 0 开始结果相同。</li>
+      <li><strong>目前外来孢子是唯一来源。</strong>使用当前参数和 <code>normal.met</code> 时，持续侵染在作物季内加入约 17,600 个孢子，但没有形成病斑，田块本身不产生孢子。只有在 10–12 °C 恒温条件下才形成病斑并产孢。</li>
+    </ul>
   </section>
 
   <section id="summary">
@@ -272,7 +397,7 @@ footer { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--line);
       </tbody>
     </table></div>
     <div class="note">
-      <p><strong>当前参数下病害发展很弱。</strong>使用 <code>normal.met</code> 时病斑最多约每平方米 10 个，对叶面积几乎没有影响。主要原因是早晨湿度低于 70% 时所有侵染都会死亡（全年 366 天中有 212 天），以及抗性等级 2 使约 87% 的新侵染失败。这两个参数是校准时最重要的调节项。</p>
+      <p><strong>当前参数下，<code>normal.met</code> 中没有发生病害流行。</strong>有孢子和侵染，但没有侵染能活过潜育期，所以没有形成病斑，严重度为 0。主要原因是早晨湿度低于 70% 时所有侵染都会死亡（修正湿度公式后，全年 365 天中有 316 天），以及抗性等级 2 使约 87% 的新侵染失败。只有在凉爽湿润的恒温条件下才形成病斑：10 °C 时最多约每平方米 138 个，12 °C 时 34 个（20 °C 和 30 °C 时没有）。这两个参数是校准时最重要的调节项。</p>
     </div>
   </section>
 

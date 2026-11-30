@@ -1,6 +1,6 @@
 {
   "$type": "Models.Core.Simulations, Models",
-  "Version": 220,
+  "Version": 224,
   "Name": "Simulations",
   "ResourceName": null,
   "Children": [
@@ -92,8 +92,7 @@
                   "Specifications": [
                     "[Weather].FileName = met/10°C.met"
                   ],
-                  "Paths": null,
-                  "Values": null,
+                  "CustomDescriptors": [],
                   "Name": "Const10C",
                   "ResourceName": null,
                   "Children": [],
@@ -105,8 +104,7 @@
                   "Specifications": [
                     "[Weather].FileName = met/12°C.met"
                   ],
-                  "Paths": null,
-                  "Values": null,
+                  "CustomDescriptors": [],
                   "Name": "Const12C",
                   "ResourceName": null,
                   "Children": [],
@@ -118,8 +116,7 @@
                   "Specifications": [
                     "[Weather].FileName = met/20°C.met"
                   ],
-                  "Paths": null,
-                  "Values": null,
+                  "CustomDescriptors": [],
                   "Name": "Const20C",
                   "ResourceName": null,
                   "Children": [],
@@ -131,8 +128,7 @@
                   "Specifications": [
                     "[Weather].FileName = met/30°C.met"
                   ],
-                  "Paths": null,
-                  "Values": null,
+                  "CustomDescriptors": [],
                   "Name": "Const30C",
                   "ResourceName": null,
                   "Children": [],
@@ -144,8 +140,7 @@
                   "Specifications": [
                     "[Weather].FileName = met/normal.met"
                   ],
-                  "Paths": null,
-                  "Values": null,
+                  "CustomDescriptors": [],
                   "Name": "Normal",
                   "ResourceName": null,
                   "Children": [],
@@ -157,8 +152,7 @@
                   "Specifications": [
                     "[Weather].FileName = met/mortality.met"
                   ],
-                  "Paths": null,
-                  "Values": null,
+                  "CustomDescriptors": [],
                   "Name": "Mortality",
                   "ResourceName": null,
                   "Children": [],
@@ -736,7 +730,6 @@
                 {
                   "$type": "Models.Surface.SurfaceOrganicMatter, Models",
                   "SurfOM": [],
-                  "Canopies": [],
                   "InitialResidueName": "wheat_stubble",
                   "InitialResidueType": "wheat",
                   "InitialResidueMass": 500.0,
@@ -1874,12 +1867,20 @@
                           "Name": "LesionExpansion",
                           "ResourceName": null,
                           "Children": [
-                              {
-                                "$type": "Models.Functions.MinimumFunction, Models",
-                                "Name": "DimensionReductionPerIndividual",
-                                "ResourceName": null,
-                                "Children": [
-                                  {"$type": "Models.Memo, Models", "Text": "Leaf area removed per lesion per day = min(potential lesion expansion, cap). The cap limits total daily loss to MaxDailyLeafLossFraction of live LAI, shared over all lesions, so LAI can never be driven negative (Leaf.LAI setter fails otherwise).", "Name": "Memo", "ResourceName": null, "Children": [], "Enabled": true, "ReadOnly": false},
+                            {
+                              "$type": "Models.Functions.MinimumFunction, Models",
+                              "Name": "DimensionReductionPerIndividual",
+                              "ResourceName": null,
+                              "Children": [
+                                {
+                                  "$type": "Models.Memo, Models",
+                                  "Text": "Leaf area removed per lesion per day = min(potential lesion expansion, cap). The cap limits total daily loss to MaxDailyLeafLossFraction of live LAI, shared over all lesions, so LAI can never be driven negative (Leaf.LAI setter fails otherwise).",
+                                  "Name": "Memo",
+                                  "ResourceName": null,
+                                  "Children": [],
+                                  "Enabled": true,
+                                  "ReadOnly": false
+                                },
                                 {
                                   "$type": "Models.Functions.MultiplyFunction, Models",
                                   "Name": "PotentialReductionPerLesion",
@@ -1957,41 +1958,75 @@
                                   "Enabled": true,
                                   "ReadOnly": false
                                 },
-                                  {
-                                    "$type": "Models.Functions.DivideFunction, Models",
-                                    "Name": "MaxReductionPerLesion",
-                                    "ResourceName": null,
-                                    "Children": [
-                                      {
-                                        "$type": "Models.Functions.MultiplyFunction, Models",
-                                        "Name": "MaxDailyLeafLoss",
-                                        "ResourceName": null,
-                                        "Children": [
-                                          {"$type": "Models.Functions.VariableReference, Models", "VariableName": "[Wheat].Leaf.LAI", "Name": "LAI", "ResourceName": null, "Children": [], "Enabled": true, "ReadOnly": false},
-                                          {"$type": "Models.Functions.Constant, Models", "FixedValue": 0.5, "Units": "0-1", "Name": "MaxDailyLeafLossFraction", "ResourceName": null, "Children": [], "Enabled": true, "ReadOnly": false}
-                                        ],
-                                        "Enabled": true,
-                                        "ReadOnly": false
-                                      },
-                                      {
-                                        "$type": "Models.Functions.MaximumFunction, Models",
-                                        "Name": "Lesions",
-                                        "ResourceName": null,
-                                        "Children": [
-                                          {"$type": "Models.Functions.VariableReference, Models", "VariableName": "[LifeCycle].Lesion.TotalPopulation", "Name": "LesionPopulation", "ResourceName": null, "Children": [], "Enabled": true, "ReadOnly": false},
-                                          {"$type": "Models.Functions.Constant, Models", "FixedValue": 1.0, "Name": "One", "ResourceName": null, "Children": [], "Enabled": true, "ReadOnly": false}
-                                        ],
-                                        "Enabled": true,
-                                        "ReadOnly": false
-                                      }
-                                    ],
-                                    "Enabled": true,
-                                    "ReadOnly": false
-                                  }
-                                ],
-                                "Enabled": true,
-                                "ReadOnly": false
-                              }
+                                {
+                                  "$type": "Models.Functions.DivideFunction, Models",
+                                  "Name": "MaxReductionPerLesion",
+                                  "ResourceName": null,
+                                  "Children": [
+                                    {
+                                      "$type": "Models.Functions.MultiplyFunction, Models",
+                                      "Name": "MaxDailyLeafLoss",
+                                      "ResourceName": null,
+                                      "Children": [
+                                        {
+                                          "$type": "Models.Functions.VariableReference, Models",
+                                          "VariableName": "[Wheat].Leaf.LAI",
+                                          "Name": "LAI",
+                                          "ResourceName": null,
+                                          "Children": [],
+                                          "Enabled": true,
+                                          "ReadOnly": false
+                                        },
+                                        {
+                                          "$type": "Models.Functions.Constant, Models",
+                                          "FixedValue": 0.5,
+                                          "Units": "0-1",
+                                          "Name": "MaxDailyLeafLossFraction",
+                                          "ResourceName": null,
+                                          "Children": [],
+                                          "Enabled": true,
+                                          "ReadOnly": false
+                                        }
+                                      ],
+                                      "Enabled": true,
+                                      "ReadOnly": false
+                                    },
+                                    {
+                                      "$type": "Models.Functions.MaximumFunction, Models",
+                                      "Name": "Lesions",
+                                      "ResourceName": null,
+                                      "Children": [
+                                        {
+                                          "$type": "Models.Functions.VariableReference, Models",
+                                          "VariableName": "[LifeCycle].Lesion.TotalPopulation",
+                                          "Name": "LesionPopulation",
+                                          "ResourceName": null,
+                                          "Children": [],
+                                          "Enabled": true,
+                                          "ReadOnly": false
+                                        },
+                                        {
+                                          "$type": "Models.Functions.Constant, Models",
+                                          "FixedValue": 1.0,
+                                          "Units": null,
+                                          "Name": "One",
+                                          "ResourceName": null,
+                                          "Children": [],
+                                          "Enabled": true,
+                                          "ReadOnly": false
+                                        }
+                                      ],
+                                      "Enabled": true,
+                                      "ReadOnly": false
+                                    }
+                                  ],
+                                  "Enabled": true,
+                                  "ReadOnly": false
+                                }
+                              ],
+                              "Enabled": true,
+                              "ReadOnly": false
+                            }
                           ],
                           "Enabled": true,
                           "ReadOnly": false
@@ -2122,7 +2157,7 @@
                         {
                           "$type": "Models.Functions.ExpressionFunction, Models",
                           "Units": null,
-                          "Expression": "6.1078*exp((17.269*Temp9am)/(273.3+Temp9am))*0.1",
+                          "Expression": "6.1078*exp((17.269*Temp9am)/(237.3+Temp9am))*0.1",
                           "Name": "es",
                           "ResourceName": null,
                           "Children": [
@@ -2697,8 +2732,28 @@
           "$type": "Models.Graph, Models",
           "Caption": null,
           "Axis": [
-            {"$type": "APSIM.Shared.Graphing.Axis, APSIM.Shared", "Title": null, "Position": 3, "Inverted": false, "CrossesAtZero": false, "LabelOnOneLine": false, "Minimum": null, "Maximum": null, "Interval": null},
-            {"$type": "APSIM.Shared.Graphing.Axis, APSIM.Shared", "Title": "Lesions (/m2)", "Position": 0, "Inverted": false, "CrossesAtZero": false, "LabelOnOneLine": false, "Minimum": null, "Maximum": null, "Interval": null}
+            {
+              "$type": "APSIM.Shared.Graphing.Axis, APSIM.Shared",
+              "Title": null,
+              "Position": 3,
+              "Inverted": false,
+              "CrossesAtZero": false,
+              "LabelOnOneLine": false,
+              "Minimum": null,
+              "Maximum": null,
+              "Interval": null
+            },
+            {
+              "$type": "APSIM.Shared.Graphing.Axis, APSIM.Shared",
+              "Title": "Lesions (/m2)",
+              "Position": 0,
+              "Inverted": false,
+              "CrossesAtZero": false,
+              "LabelOnOneLine": false,
+              "Minimum": null,
+              "Maximum": null,
+              "Interval": null
+            }
           ],
           "LegendPosition": 0,
           "LegendOrientation": 0,
@@ -2708,7 +2763,35 @@
           "Name": "LesionsByWeather",
           "ResourceName": null,
           "Children": [
-            {"$type": "Models.Series, Models", "Type": 1, "XAxis": 3, "YAxis": 0, "ColourArgb": -16736653, "FactorToVaryColours": "Weather", "FactorToVaryMarkers": null, "FactorToVaryLines": null, "Marker": 11, "MarkerSize": 0, "Line": 0, "LineThickness": 0, "TableName": "RustReport", "XFieldName": "Clock.Today", "YFieldName": "LifeCycle.Lesion.TotalPopulation", "X2FieldName": null, "Y2FieldName": null, "ShowInLegend": true, "IncludeSeriesNameInLegend": false, "Cumulative": false, "CumulativeX": false, "Filter": null, "Name": "Series", "ResourceName": null, "Children": [], "Enabled": true, "ReadOnly": false}
+            {
+              "$type": "Models.Series, Models",
+              "Type": 1,
+              "XAxis": 3,
+              "YAxis": 0,
+              "ColourArgb": -16736653,
+              "FactorToVaryColours": "Weather",
+              "FactorToVaryMarkers": null,
+              "FactorToVaryLines": null,
+              "Marker": 11,
+              "MarkerSize": 0,
+              "Line": 0,
+              "LineThickness": 0,
+              "TableName": "RustReport",
+              "XFieldName": "Clock.Today",
+              "YFieldName": "LifeCycle.Lesion.TotalPopulation",
+              "X2FieldName": null,
+              "Y2FieldName": null,
+              "ShowInLegend": true,
+              "IncludeSeriesNameInLegend": false,
+              "Cumulative": false,
+              "CumulativeX": false,
+              "Filter": null,
+              "Name": "Series",
+              "ResourceName": null,
+              "Children": [],
+              "Enabled": true,
+              "ReadOnly": false
+            }
           ],
           "Enabled": true,
           "ReadOnly": false
@@ -2717,8 +2800,28 @@
           "$type": "Models.Graph, Models",
           "Caption": null,
           "Axis": [
-            {"$type": "APSIM.Shared.Graphing.Axis, APSIM.Shared", "Title": null, "Position": 3, "Inverted": false, "CrossesAtZero": false, "LabelOnOneLine": false, "Minimum": null, "Maximum": null, "Interval": null},
-            {"$type": "APSIM.Shared.Graphing.Axis, APSIM.Shared", "Title": "Infective (/m2)", "Position": 0, "Inverted": false, "CrossesAtZero": false, "LabelOnOneLine": false, "Minimum": null, "Maximum": null, "Interval": null}
+            {
+              "$type": "APSIM.Shared.Graphing.Axis, APSIM.Shared",
+              "Title": null,
+              "Position": 3,
+              "Inverted": false,
+              "CrossesAtZero": false,
+              "LabelOnOneLine": false,
+              "Minimum": null,
+              "Maximum": null,
+              "Interval": null
+            },
+            {
+              "$type": "APSIM.Shared.Graphing.Axis, APSIM.Shared",
+              "Title": "Infective (/m2)",
+              "Position": 0,
+              "Inverted": false,
+              "CrossesAtZero": false,
+              "LabelOnOneLine": false,
+              "Minimum": null,
+              "Maximum": null,
+              "Interval": null
+            }
           ],
           "LegendPosition": 0,
           "LegendOrientation": 0,
@@ -2728,7 +2831,35 @@
           "Name": "InfectiveByWeather",
           "ResourceName": null,
           "Children": [
-            {"$type": "Models.Series, Models", "Type": 1, "XAxis": 3, "YAxis": 0, "ColourArgb": -16736653, "FactorToVaryColours": "Weather", "FactorToVaryMarkers": null, "FactorToVaryLines": null, "Marker": 11, "MarkerSize": 0, "Line": 0, "LineThickness": 0, "TableName": "RustReport", "XFieldName": "Clock.Today", "YFieldName": "LifeCycle.Infective.TotalPopulation", "X2FieldName": null, "Y2FieldName": null, "ShowInLegend": true, "IncludeSeriesNameInLegend": false, "Cumulative": false, "CumulativeX": false, "Filter": null, "Name": "Series", "ResourceName": null, "Children": [], "Enabled": true, "ReadOnly": false}
+            {
+              "$type": "Models.Series, Models",
+              "Type": 1,
+              "XAxis": 3,
+              "YAxis": 0,
+              "ColourArgb": -16736653,
+              "FactorToVaryColours": "Weather",
+              "FactorToVaryMarkers": null,
+              "FactorToVaryLines": null,
+              "Marker": 11,
+              "MarkerSize": 0,
+              "Line": 0,
+              "LineThickness": 0,
+              "TableName": "RustReport",
+              "XFieldName": "Clock.Today",
+              "YFieldName": "LifeCycle.Infective.TotalPopulation",
+              "X2FieldName": null,
+              "Y2FieldName": null,
+              "ShowInLegend": true,
+              "IncludeSeriesNameInLegend": false,
+              "Cumulative": false,
+              "CumulativeX": false,
+              "Filter": null,
+              "Name": "Series",
+              "ResourceName": null,
+              "Children": [],
+              "Enabled": true,
+              "ReadOnly": false
+            }
           ],
           "Enabled": true,
           "ReadOnly": false
@@ -2737,8 +2868,28 @@
           "$type": "Models.Graph, Models",
           "Caption": null,
           "Axis": [
-            {"$type": "APSIM.Shared.Graphing.Axis, APSIM.Shared", "Title": null, "Position": 3, "Inverted": false, "CrossesAtZero": false, "LabelOnOneLine": false, "Minimum": null, "Maximum": null, "Interval": null},
-            {"$type": "APSIM.Shared.Graphing.Axis, APSIM.Shared", "Title": "Spore deaths (/m2/d)", "Position": 0, "Inverted": false, "CrossesAtZero": false, "LabelOnOneLine": false, "Minimum": null, "Maximum": null, "Interval": null}
+            {
+              "$type": "APSIM.Shared.Graphing.Axis, APSIM.Shared",
+              "Title": null,
+              "Position": 3,
+              "Inverted": false,
+              "CrossesAtZero": false,
+              "LabelOnOneLine": false,
+              "Minimum": null,
+              "Maximum": null,
+              "Interval": null
+            },
+            {
+              "$type": "APSIM.Shared.Graphing.Axis, APSIM.Shared",
+              "Title": "Spore deaths (/m2/d)",
+              "Position": 0,
+              "Inverted": false,
+              "CrossesAtZero": false,
+              "LabelOnOneLine": false,
+              "Minimum": null,
+              "Maximum": null,
+              "Interval": null
+            }
           ],
           "LegendPosition": 0,
           "LegendOrientation": 0,
@@ -2748,7 +2899,35 @@
           "Name": "SporeMortalityByWeather",
           "ResourceName": null,
           "Children": [
-            {"$type": "Models.Series, Models", "Type": 1, "XAxis": 3, "YAxis": 0, "ColourArgb": -16736653, "FactorToVaryColours": "Weather", "FactorToVaryMarkers": null, "FactorToVaryLines": null, "Marker": 11, "MarkerSize": 0, "Line": 0, "LineThickness": 0, "TableName": "RustReport", "XFieldName": "Clock.Today", "YFieldName": "LifeCycle.Spore.Mortalities", "X2FieldName": null, "Y2FieldName": null, "ShowInLegend": true, "IncludeSeriesNameInLegend": false, "Cumulative": false, "CumulativeX": false, "Filter": null, "Name": "Series", "ResourceName": null, "Children": [], "Enabled": true, "ReadOnly": false}
+            {
+              "$type": "Models.Series, Models",
+              "Type": 1,
+              "XAxis": 3,
+              "YAxis": 0,
+              "ColourArgb": -16736653,
+              "FactorToVaryColours": "Weather",
+              "FactorToVaryMarkers": null,
+              "FactorToVaryLines": null,
+              "Marker": 11,
+              "MarkerSize": 0,
+              "Line": 0,
+              "LineThickness": 0,
+              "TableName": "RustReport",
+              "XFieldName": "Clock.Today",
+              "YFieldName": "LifeCycle.Spore.Mortalities",
+              "X2FieldName": null,
+              "Y2FieldName": null,
+              "ShowInLegend": true,
+              "IncludeSeriesNameInLegend": false,
+              "Cumulative": false,
+              "CumulativeX": false,
+              "Filter": null,
+              "Name": "Series",
+              "ResourceName": null,
+              "Children": [],
+              "Enabled": true,
+              "ReadOnly": false
+            }
           ],
           "Enabled": true,
           "ReadOnly": false
@@ -2757,8 +2936,28 @@
           "$type": "Models.Graph, Models",
           "Caption": null,
           "Axis": [
-            {"$type": "APSIM.Shared.Graphing.Axis, APSIM.Shared", "Title": null, "Position": 3, "Inverted": false, "CrossesAtZero": false, "LabelOnOneLine": false, "Minimum": null, "Maximum": null, "Interval": null},
-            {"$type": "APSIM.Shared.Graphing.Axis, APSIM.Shared", "Title": "Severity (0-1)", "Position": 0, "Inverted": false, "CrossesAtZero": false, "LabelOnOneLine": false, "Minimum": null, "Maximum": null, "Interval": null}
+            {
+              "$type": "APSIM.Shared.Graphing.Axis, APSIM.Shared",
+              "Title": null,
+              "Position": 3,
+              "Inverted": false,
+              "CrossesAtZero": false,
+              "LabelOnOneLine": false,
+              "Minimum": null,
+              "Maximum": null,
+              "Interval": null
+            },
+            {
+              "$type": "APSIM.Shared.Graphing.Axis, APSIM.Shared",
+              "Title": "Severity (0-1)",
+              "Position": 0,
+              "Inverted": false,
+              "CrossesAtZero": false,
+              "LabelOnOneLine": false,
+              "Minimum": null,
+              "Maximum": null,
+              "Interval": null
+            }
           ],
           "LegendPosition": 0,
           "LegendOrientation": 0,
@@ -2768,7 +2967,35 @@
           "Name": "SeverityByWeather",
           "ResourceName": null,
           "Children": [
-            {"$type": "Models.Series, Models", "Type": 1, "XAxis": 3, "YAxis": 0, "ColourArgb": -16736653, "FactorToVaryColours": "Weather", "FactorToVaryMarkers": null, "FactorToVaryLines": null, "Marker": 11, "MarkerSize": 0, "Line": 0, "LineThickness": 0, "TableName": "RustReport", "XFieldName": "Clock.Today", "YFieldName": "LifeCycle.Lesion.Severity", "X2FieldName": null, "Y2FieldName": null, "ShowInLegend": true, "IncludeSeriesNameInLegend": false, "Cumulative": false, "CumulativeX": false, "Filter": null, "Name": "Series", "ResourceName": null, "Children": [], "Enabled": true, "ReadOnly": false}
+            {
+              "$type": "Models.Series, Models",
+              "Type": 1,
+              "XAxis": 3,
+              "YAxis": 0,
+              "ColourArgb": -16736653,
+              "FactorToVaryColours": "Weather",
+              "FactorToVaryMarkers": null,
+              "FactorToVaryLines": null,
+              "Marker": 11,
+              "MarkerSize": 0,
+              "Line": 0,
+              "LineThickness": 0,
+              "TableName": "RustReport",
+              "XFieldName": "Clock.Today",
+              "YFieldName": "LifeCycle.Lesion.Severity",
+              "X2FieldName": null,
+              "Y2FieldName": null,
+              "ShowInLegend": true,
+              "IncludeSeriesNameInLegend": false,
+              "Cumulative": false,
+              "CumulativeX": false,
+              "Filter": null,
+              "Name": "Series",
+              "ResourceName": null,
+              "Children": [],
+              "Enabled": true,
+              "ReadOnly": false
+            }
           ],
           "Enabled": true,
           "ReadOnly": false
@@ -2777,8 +3004,28 @@
           "$type": "Models.Graph, Models",
           "Caption": null,
           "Axis": [
-            {"$type": "APSIM.Shared.Graphing.Axis, APSIM.Shared", "Title": null, "Position": 3, "Inverted": false, "CrossesAtZero": false, "LabelOnOneLine": false, "Minimum": null, "Maximum": null, "Interval": null},
-            {"$type": "APSIM.Shared.Graphing.Axis, APSIM.Shared", "Title": "LAI (m2/m2)", "Position": 0, "Inverted": false, "CrossesAtZero": false, "LabelOnOneLine": false, "Minimum": null, "Maximum": null, "Interval": null}
+            {
+              "$type": "APSIM.Shared.Graphing.Axis, APSIM.Shared",
+              "Title": null,
+              "Position": 3,
+              "Inverted": false,
+              "CrossesAtZero": false,
+              "LabelOnOneLine": false,
+              "Minimum": null,
+              "Maximum": null,
+              "Interval": null
+            },
+            {
+              "$type": "APSIM.Shared.Graphing.Axis, APSIM.Shared",
+              "Title": "LAI (m2/m2)",
+              "Position": 0,
+              "Inverted": false,
+              "CrossesAtZero": false,
+              "LabelOnOneLine": false,
+              "Minimum": null,
+              "Maximum": null,
+              "Interval": null
+            }
           ],
           "LegendPosition": 0,
           "LegendOrientation": 0,
@@ -2788,7 +3035,35 @@
           "Name": "LAIByWeather",
           "ResourceName": null,
           "Children": [
-            {"$type": "Models.Series, Models", "Type": 1, "XAxis": 3, "YAxis": 0, "ColourArgb": -16736653, "FactorToVaryColours": "Weather", "FactorToVaryMarkers": null, "FactorToVaryLines": null, "Marker": 11, "MarkerSize": 0, "Line": 0, "LineThickness": 0, "TableName": "RustReport", "XFieldName": "Clock.Today", "YFieldName": "Wheat.Leaf.LAI", "X2FieldName": null, "Y2FieldName": null, "ShowInLegend": true, "IncludeSeriesNameInLegend": false, "Cumulative": false, "CumulativeX": false, "Filter": null, "Name": "Series", "ResourceName": null, "Children": [], "Enabled": true, "ReadOnly": false}
+            {
+              "$type": "Models.Series, Models",
+              "Type": 1,
+              "XAxis": 3,
+              "YAxis": 0,
+              "ColourArgb": -16736653,
+              "FactorToVaryColours": "Weather",
+              "FactorToVaryMarkers": null,
+              "FactorToVaryLines": null,
+              "Marker": 11,
+              "MarkerSize": 0,
+              "Line": 0,
+              "LineThickness": 0,
+              "TableName": "RustReport",
+              "XFieldName": "Clock.Today",
+              "YFieldName": "Wheat.Leaf.LAI",
+              "X2FieldName": null,
+              "Y2FieldName": null,
+              "ShowInLegend": true,
+              "IncludeSeriesNameInLegend": false,
+              "Cumulative": false,
+              "CumulativeX": false,
+              "Filter": null,
+              "Name": "Series",
+              "ResourceName": null,
+              "Children": [],
+              "Enabled": true,
+              "ReadOnly": false
+            }
           ],
           "Enabled": true,
           "ReadOnly": false
@@ -2797,8 +3072,28 @@
           "$type": "Models.Graph, Models",
           "Caption": null,
           "Axis": [
-            {"$type": "APSIM.Shared.Graphing.Axis, APSIM.Shared", "Title": null, "Position": 3, "Inverted": false, "CrossesAtZero": false, "LabelOnOneLine": false, "Minimum": null, "Maximum": null, "Interval": null},
-            {"$type": "APSIM.Shared.Graphing.Axis, APSIM.Shared", "Title": "RH at 9am (%)", "Position": 0, "Inverted": false, "CrossesAtZero": false, "LabelOnOneLine": false, "Minimum": null, "Maximum": null, "Interval": null}
+            {
+              "$type": "APSIM.Shared.Graphing.Axis, APSIM.Shared",
+              "Title": null,
+              "Position": 3,
+              "Inverted": false,
+              "CrossesAtZero": false,
+              "LabelOnOneLine": false,
+              "Minimum": null,
+              "Maximum": null,
+              "Interval": null
+            },
+            {
+              "$type": "APSIM.Shared.Graphing.Axis, APSIM.Shared",
+              "Title": "RH at 9am (%)",
+              "Position": 0,
+              "Inverted": false,
+              "CrossesAtZero": false,
+              "LabelOnOneLine": false,
+              "Minimum": null,
+              "Maximum": null,
+              "Interval": null
+            }
           ],
           "LegendPosition": 0,
           "LegendOrientation": 0,
@@ -2808,7 +3103,35 @@
           "Name": "RH9amByWeather",
           "ResourceName": null,
           "Children": [
-            {"$type": "Models.Series, Models", "Type": 1, "XAxis": 3, "YAxis": 0, "ColourArgb": -16736653, "FactorToVaryColours": "Weather", "FactorToVaryMarkers": null, "FactorToVaryLines": null, "Marker": 11, "MarkerSize": 0, "Line": 0, "LineThickness": 0, "TableName": "RustReport", "XFieldName": "Clock.Today", "YFieldName": "RH9am", "X2FieldName": null, "Y2FieldName": null, "ShowInLegend": true, "IncludeSeriesNameInLegend": false, "Cumulative": false, "CumulativeX": false, "Filter": null, "Name": "Series", "ResourceName": null, "Children": [], "Enabled": true, "ReadOnly": false}
+            {
+              "$type": "Models.Series, Models",
+              "Type": 1,
+              "XAxis": 3,
+              "YAxis": 0,
+              "ColourArgb": -16736653,
+              "FactorToVaryColours": "Weather",
+              "FactorToVaryMarkers": null,
+              "FactorToVaryLines": null,
+              "Marker": 11,
+              "MarkerSize": 0,
+              "Line": 0,
+              "LineThickness": 0,
+              "TableName": "RustReport",
+              "XFieldName": "Clock.Today",
+              "YFieldName": "RH9am",
+              "X2FieldName": null,
+              "Y2FieldName": null,
+              "ShowInLegend": true,
+              "IncludeSeriesNameInLegend": false,
+              "Cumulative": false,
+              "CumulativeX": false,
+              "Filter": null,
+              "Name": "Series",
+              "ResourceName": null,
+              "Children": [],
+              "Enabled": true,
+              "ReadOnly": false
+            }
           ],
           "Enabled": true,
           "ReadOnly": false

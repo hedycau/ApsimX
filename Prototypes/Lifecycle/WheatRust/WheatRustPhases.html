@@ -394,7 +394,7 @@ Severity        = min(1, LesionAreaIndex / LAIAvailable)</pre>
     <ul>
       <li><strong>No memory.</strong> It is recalculated from today's living lesions and today's LAI. Leaf area already lost to <code>LesionExpansion</code> is not counted.</li>
       <li><strong>Two lesion areas.</strong> Severity uses a fixed 0.02 cm² per lesion, while <code>LesionExpansion</code> removes 0.04 cm² per lesion per day. The two values are not linked, so check them together when calibrating.</li>
-      <li><strong>End of season jump.</strong> As the crop senesces, LAI falls towards 0.001 while lesions remain, so Severity can jump on the last days (it reached 0.034 on the final day of the constant 12 °C run). This is an artefact of dividing by a very small LAI.</li>
+      <li><strong>End of season jump.</strong> As the crop senesces, LAI falls towards 0.001 while lesions remain, so Severity can jump on the last days (before the humidity correction it reached 0.034 on the final day of the constant 12 °C run). This is an artefact of dividing by a very small LAI.</li>
     </ul>
   </section>
 
@@ -404,7 +404,7 @@ Severity        = min(1, LesionAreaIndex / LAIAvailable)</pre>
     <p>An estimate of the relative humidity at 9 am (%), worked out from the daily weather. It sits in the <code>Field</code>, is used by the Infective <code>Moisture9am</code> mortality, and is reported as <code>RH9am</code>. Met files hold vapour pressure but not humidity, so it has to be calculated (Eccel, 2012).</p>
     <h3>Calculation</h3>
     <pre>Temp9am = MinT + t_fract × (MaxT − MinT)                   t_fract = 0.77345
-es      = 6.1078 × exp(17.269 × Temp9am / (273.3 + Temp9am)) × 0.1   saturation vapour pressure, kPa
+es      = 6.1078 × exp(17.269 × Temp9am / (237.3 + Temp9am)) × 0.1   saturation vapour pressure, kPa
 RH      = 100 × (VP × 0.1) / es                             VP from the met file in hPa, × 0.1 → kPa
 Humidity9am = min(RH, 100)</pre>
     <ol>
@@ -412,7 +412,7 @@ Humidity9am = min(RH, 100)</pre>
       <li><strong>Saturation vapour pressure</strong> (how much water the air could hold) is calculated at that temperature.</li>
       <li><strong>Relative humidity</strong> is the actual vapour pressure divided by the saturation value, capped at 100 %.</li>
     </ol>
-    <p>Example: MinT 10 °C, MaxT 20 °C, VP 12 hPa gives Temp9am 17.7 °C, es 1.75 kPa and RH 68.6 %. That is just below 70 %, so every infection in the Infective phase dies that day through <code>Moisture9am</code>. The rule applies to all Infective cohorts every day, not only new ones.</p>
+    <p>Example: MinT 10 °C, MaxT 20 °C, VP 12 hPa gives Temp9am 17.7 °C, es 2.03 kPa and RH 59 %. That is below 70 %, so every infection in the Infective phase dies that day through <code>Moisture9am</code>. The rule applies to all Infective cohorts every day, not only new ones.</p>
     <h3>How it drives infection deaths</h3>
     <div class="tbl"><table>
       <thead><tr><th>RH9am (%)</th><th class="num">0–69.9</th><th class="num">70</th><th class="num">75</th><th class="num">80–100</th></tr></thead>
@@ -420,9 +420,9 @@ Humidity9am = min(RH, 100)</pre>
     </table></div>
     <p>Because humidity depends on temperature, cool weather gives high RH9am. In the constant-temperature met files MinT = MaxT, so Temp9am is simply that temperature.</p>
     <div class="note">
-      <p><strong>Two things to check in this function (not changed in the model).</strong></p>
+      <p><strong>One correction made, one value still to check.</strong></p>
       <ul>
-        <li><strong>273.3 vs 237.3.</strong> The <code>es</code> expression uses 273.3, but the memo beside it (and the standard Magnus formula) uses 237.3. With 273.3, es is lower and RH higher than the standard formula gives: with 237.3, RH in the example above would be 59 % instead of 68.6 %. This matters because the 70 % threshold decides whether infections live or die.</li>
+        <li><strong>237.3 (corrected).</strong> The <code>es</code> expression used to have 273.3, a typo; it now uses 237.3, as in the memo beside it, the standard Tetens/Magnus formula (WMO, 1979) and every other saturation vapour pressure calculation in APSIM. The typo made es too low and RH too high: in the example above it gave 68.6 % instead of 59 %. With the correction, RH9am is below 70 % on 316 of 365 days in <code>normal.met</code> (140 of the 176 crop days), up from about 212. The older <code>rust.apsimx</code> and <code>RustV3.apsimx</code> still have 273.3.</li>
         <li><strong><code>t_fract</code> = 0.77.</strong> This puts the 9 am temperature about three quarters of the way from MinT to MaxT, which seems warm for 9 am and gives lower RH. Worth checking against Eccel (2012).</li>
       </ul>
     </div>
@@ -450,7 +450,7 @@ Humidity9am = min(RH, 100)</pre>
       <li><strong>Same-day processing.</strong> Infestation happens at <code>StartOfDay</code>, before the life cycle runs at <code>DoLifecycle</code>, so new spores face the day's mortality straight away and graduate to Infective if that day is wet.</li>
       <li><strong>Spores before sowing die.</strong> The ongoing infestation starts on 1 January, but the crop is sown on 15 May. Until there is leaf, <code>NoHost</code> kills every spore on the day it arrives.</li>
       <li><strong>The starting age has no effect here.</strong> Spore development is either 0 (dry day) or 1 (wet day with leaf), so a cohort that starts at physiological age 0.2 behaves the same as one that starts at 0.</li>
-      <li><strong>Outside spores dominate at present.</strong> With the current parameters and <code>normal.met</code>, the ongoing infestation adds about 17,600 spores during the crop season, while lesions release only about 1,900. The epidemic is mostly driven by spores from outside the field. Lowering or switching off the ongoing infestation is a good test of how much the field can sustain its own epidemic.</li>
+      <li><strong>Outside spores are the only source at present.</strong> With the current parameters and <code>normal.met</code>, the ongoing infestation adds about 17,600 spores during the crop season, but no lesions form, so the field produces no spores of its own. Only in the cool constant 10–12 °C runs do lesions form and sporulate. Lowering or switching off the ongoing infestation is a good test of how much the field can sustain its own epidemic once calibrated.</li>
     </ul>
   </section>
 
@@ -471,9 +471,9 @@ Humidity9am = min(RH, 100)</pre>
   <section id="calibration">
     <h2>Current behaviour and calibration</h2>
     <div class="note">
-      <p><strong>With the default parameters the epidemic barely develops.</strong> With <code>normal.met</code>, all three phases fill and sporulation feeds back into Spore, but lesions peak at only about 10 per m² and Severity stays at about 0.</p>
+      <p><strong>With the default parameters there is no epidemic on <code>normal.met</code>.</strong> Spores and infections occur, but no infection survives its latent period, so no lesions form and Severity stays at 0. Lesions form only in the cool, humid constant-temperature runs: up to about 138 per m² at 10 °C and 34 per m² at 12 °C (none at 20 or 30 °C).</p>
       <ul>
-        <li><strong>Moisture9am</strong> is the main lever. Every infection dies on any morning below 70 % RH, which is 212 of 366 days in <code>normal.met</code>, so few infections survive their 2.5–5 day latent period. In a test with this mortality lowered to 0.2, lesions reached about 765 per m² on <code>normal.met</code> and about 45,000 per m² in the constant 10–12 °C runs. <code>DimensionReductionPerIndividual</code> is capped so a day’s leaf loss is at most <code>MaxDailyLeafLossFraction</code> (0.5) of live LAI; without the cap, that much lesion expansion drives LAI negative and the wheat model crashes.</li>
+        <li><strong>Moisture9am</strong> is the main lever. Every infection dies on any morning below 70 % RH, which is 316 of 365 days in <code>normal.met</code> (140 of the 176 days with a crop), so no infection survives its 2.5–5 day latent period. In an earlier test (before the humidity correction) with this mortality lowered to 0.2, lesions reached about 765 per m² on <code>normal.met</code> and about 45,000 per m² in the constant 10–12 °C runs. <code>DimensionReductionPerIndividual</code> is capped so a day’s leaf loss is at most <code>MaxDailyLeafLossFraction</code> (0.5) of live LAI; without the cap, that much lesion expansion drives LAI negative and the wheat model crashes.</li>
         <li><strong>ResistanceRating</strong>: a rating of 2 removes about 87 % of new infections.</li>
       </ul>
     </div>
